@@ -92,8 +92,15 @@ afterAll(async () => {
   await prisma.appointment.deleteMany({
     where: { id: { in: createdAppointmentIds } },
   });
+  // Check-in creates OP visits that are not always tracked by id, so clear
+  // every visit for the test patient before deleting the patient itself.
   await prisma.oPVisit.deleteMany({
-    where: { id: { in: createdOpVisitIds } },
+    where: {
+      OR: [
+        { id: { in: createdOpVisitIds } },
+        { patientId: createdPatient.id },
+      ],
+    },
   });
   await prisma.patient.deleteMany({ where: { uhid: { startsWith: `AH-2026-${String(stamp)}` } } });
   await prisma.user.deleteMany({

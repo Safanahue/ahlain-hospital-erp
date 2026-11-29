@@ -188,7 +188,10 @@ describe("SMS sending", () => {
       to: testNumber,
       body: "Reminder",
       kind: "PAYMENT_LINK",
-      entityId: `wave7-${stamp}`,
+      // A distinct entity id: the earlier test already delivered
+      // wave7-<stamp>/PAYMENT_LINK, and duplicate prevention would otherwise
+      // short-circuit before the gateway is called.
+      entityId: `wave7-${stamp}-rejected`,
       userId: staff.id,
     });
 
@@ -196,7 +199,7 @@ describe("SMS sending", () => {
     expect(result.error).toContain("unsubscribed");
 
     const row = await prisma.smsMessage.findFirst({
-      where: { entityId: `wave7-${stamp}`, status: "FAILED" },
+      where: { entityId: `wave7-${stamp}-rejected`, status: "FAILED" },
       orderBy: { createdAt: "desc" },
     });
     expect(row?.error).toContain("unsubscribed");
@@ -239,7 +242,10 @@ describe("SMS sending", () => {
   it("only lets payment-capable roles send SMS", () => {
     expect(defaultPermissionsFor("BILLING_STAFF").has("billing.collect")).toBe(true);
     expect(defaultPermissionsFor("ADMIN").has("billing.collect")).toBe(true);
-    expect(defaultPermissionsFor("RECEPTION").has("billing.collect")).toBe(false);
+    // Reception takes payments at the counter, so it can send payment reminders.
+    expect(defaultPermissionsFor("RECEPTION").has("billing.collect")).toBe(true);
     expect(defaultPermissionsFor("NURSE").has("billing.collect")).toBe(false);
+    // Collecting money never implies approving refunds or reconciling.
+    expect(defaultPermissionsFor("RECEPTION").has("billing.reconcile")).toBe(false);
   });
 });

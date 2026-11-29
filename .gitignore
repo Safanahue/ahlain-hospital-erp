@@ -53,3 +53,12 @@ Thumbs.db
 *.pem
 npm-debug.log*
 /logs/
+
+# Patient data, migration staging and review worklists - never commit
+/docs/lab-unmatched-review.csv
+/docs/lab-pdf-manifest.json
+/docs/xpertz-staging/
+/docs/xpertz-*.json
+*.docx
+/target-counts.json
+/zip_contents.txt

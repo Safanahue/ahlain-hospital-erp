@@ -137,6 +137,13 @@ export const PERMISSION_GROUPS = [
  */
 export const ROLE_PERMISSION_DEFAULTS: Record<Role, PermissionKey[]> = {
   ADMIN: [...PERMISSION_KEYS],
+  /**
+   * Reception takes money at the counter: it raises invoices and records
+   * payments, so `billing.collect` is part of the role. The finance controls
+   * stay separated — reconciliation and refund approval need
+   * `billing.reconcile` (Accounts/Admin only), and tariffs and billing
+   * administration need `services.manage` / `users.manage` / `settings.manage`.
+   */
   RECEPTION: [
     "patients.view",
     "patients.manage",

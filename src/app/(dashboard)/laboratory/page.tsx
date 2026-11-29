@@ -2,6 +2,7 @@ import Link from "next/link";
 import { FileArchive } from "lucide-react";
 import { requirePagePermission, getPermissionsFor } from "@/modules/auth/guards";
 import { listLabOrders, listReferenceRanges, getLabStats } from "@/modules/laboratory/service";
+import { countUnmatchedAccessions } from "@/modules/laboratory/unmatched";
 import { listTemplates } from "@/modules/laboratory/presets";
 import { prisma } from "@/lib/prisma";
 import { formatINR } from "@/modules/shared/money";
@@ -75,7 +76,7 @@ export default async function LaboratoryPage({
   const to = first(sp.to) ?? "";
   const page = Math.max(1, Number(first(sp.page) ?? 1) || 1);
 
-  const [result, stats, doctors, labServices, initialRanges, templates] = await Promise.all([
+  const [result, stats, doctors, labServices, initialRanges, templates, unmatchedCount] = await Promise.all([
     listLabOrders({ q, status, department, from, to, page, pageSize: 20 }),
     getLabStats(),
     prisma.user.findMany({
@@ -90,6 +91,7 @@ export default async function LaboratoryPage({
     }),
     listReferenceRanges(),
     listTemplates(),
+    countUnmatchedAccessions(),
   ]);
 
   const canManageRefRanges = permissions.has("lab.masters");
@@ -141,6 +143,11 @@ export default async function LaboratoryPage({
             <FileArchive className="h-3.5 w-3.5" aria-hidden />
             Historical reports
           </Link>
+          {unmatchedCount > 0 ? (
+            <Link href="/laboratory/unmatched" className="btn btn-secondary btn-sm">
+              Unmatched accessions ({unmatchedCount})
+            </Link>
+          ) : null}
           {canManagePresets ? (
             <Link href="/laboratory/presets" className="btn btn-secondary btn-sm">
               Report presets &amp; ranges →
@@ -232,6 +239,17 @@ export default async function LaboratoryPage({
           <Link href="/laboratory" className="btn btn-secondary btn-sm">
             Clear
           </Link>
+          <a
+            href={`/api/laboratory/orders/pdf?${new URLSearchParams(
+              Object.entries({ q, from, to, status, department }).filter(
+                ([key, value]) => value && !(key === "status" && value === "ALL") && !(key === "department" && value === "ALL"),
+              ) as [string, string][],
+            ).toString()}`}
+            className="btn btn-secondary btn-sm"
+            title="One PDF containing every accession that matches these filters, not only this page"
+          >
+            Download all matching (PDF)
+          </a>
           <span className="text-xs text-muted-foreground">
             No date filter means every historical accession is listed.
           </span>

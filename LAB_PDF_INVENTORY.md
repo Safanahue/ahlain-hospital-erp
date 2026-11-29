@@ -45,7 +45,7 @@ persistent disk:
 | Field | Value |
 | --- | --- |
 | Imported rows | **535** |
-| Total bytes | ≈ 300 MB (largest single file 625,163 B — `AADHI.pdf`) |
+| Total bytes | 669,245,399 B ≈ 638 MB (largest single file 14.4 MB) |
 | Serving | `GET /api/laboratory/reports/[id]/file` — authenticated, `application/pdf` |
 | Archive page | `/laboratory/reports` (search, pagination, download, ZIP export) |
 | ZIP export | `GET /api/laboratory/reports/zip` — streamed, store-method ZIP built in `src/modules/shared/zip.ts` |
@@ -55,20 +55,25 @@ file is stored twice.
 
 ## 4. Matching to patients and orders
 
-| Confidence | Rows | Meaning |
-| --- | ---: | --- |
-| `EXACT` | 33 | report number / registration number matched an imported accession |
-| `PATIENT_NAME` | 59 | unique patient-name match; date corroborated |
-| `UNMATCHED` | 443 | no reliable patient identity in the text |
-| **Linked to a patient** | **92** | EXACT + PATIENT_NAME |
-| **Linked to a lab order** | **0** | only 12 accessions are imported so far, none of them has a PDF |
+Two stages run: the archive importer stored every file, and `scripts/relink-lab-pdfs.mjs`
+then attached files by the printed report number once accessions existed.
 
-443 PDFs remain unlinked because the OCR text often loses the `Dept.No` or the
-patient name is too mangled (`SUHARA BEEVI (83,FEMALE)`) to match uniquely, and
-because most PDFs belong to accessions that have not been imported yet. They are
-**not** attached to a guessed patient: they appear in the separate
-*Historical Unlinked Reports* archive instead, where staff can search by filename,
-report number or date.
+| Link state (current) | Files |
+| --- | ---: |
+| Attached to a specific accession (`orderId`) | **63** |
+| Attached to a patient only (`patientId`, no order) | 142 |
+| Not attached to either | **393** |
+| **Total** | **535** |
+
+`matchConfidence` still records what the PDF text alone proved at import time
+(`EXACT` 33, `PATIENT_NAME` 59, `UNMATCHED` 443); the report-number relink is what
+brought the order-linked count to 63.
+
+Most remaining files print a report number whose accession is still in the review
+queue (they attach automatically when that accession is linked), and the rest are
+OCR-poor scans with no legible report number. They are **not** attached to a guessed
+patient: they stay in the archive, searchable by filename, report number or date, and
+downloadable individually or as a ZIP.
 
 ## 5. Verification performed
 

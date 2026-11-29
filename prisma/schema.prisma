@@ -566,6 +566,8 @@ model LabOrder {
   sourceSystem      String? // e.g. XPERTZ_MK1 — null for orders created in Ahlain
   sourceRef         String?   @unique // stable source key, prevents duplicate imports
   sourceTable       String? // originating source table, e.g. heamatology
+  sourceMatchConfidence String? // EXACT | NAME_AGE_SEX — how a historical accession was attached to a patient
+  sourceMatchNote   String? // why the match was accepted, kept for audit
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -966,4 +968,42 @@ model LabOrderResult {
   parameter LabTemplateParameter? @relation(fields: [parameterId], references: [id], onDelete: SetNull)
 
   @@index([orderId, sortOrder])
+}
+
+/**
+ * Historical accession recovered from the Xpertz archives that could **not** be
+ * attached to an Ahlain patient with confidence (no patient of that name, or two
+ * patients share the name). It is kept verbatim so no historical report is ever
+ * discarded; an authorised user reviews it and links it to a patient, which
+ * materialises the real `LabOrder` with its original dates, tests and results.
+ */
+model LabUnmatchedAccession {
+  id              String    @id @default(cuid())
+  sourceRef       String    @unique // xpertz:<id_no>|<DepNum>, same key as LabOrder.sourceRef
+  sourceSystem    String?
+  orderNo         String // XP-GP-1575-25 as imported
+  reportNo        String? // GP-1575-25 as printed
+  patientName     String // name exactly as recorded by Xpertz
+  patientAge      Int?
+  patientSex      String?
+  doctor          String?
+  department      String?
+  departments     Json?
+  amountPaise     Int       @default(0)
+  registeredAt    DateTime?
+  reportTime      String?
+  resultCount     Int       @default(0)
+  results         Json // [{ parameterName, resultValue, unit, referenceRange }]
+  reason          String    @default("UNMATCHED") // UNMATCHED | AMBIGUOUS
+  candidates      String? // UHIDs that made the match ambiguous
+  status          String    @default("PENDING") // PENDING | LINKED
+  linkedOrderId   String?   @unique
+  linkedPatientId String?
+  linkedAt        DateTime?
+  linkedBy        String? // user id that accepted the link
+  createdAt       DateTime  @default(now())
+
+  @@index([status])
+  @@index([patientName])
+  @@index([registeredAt])
 }

@@ -70,7 +70,14 @@ export async function getPatientClinicalHistory(patientId: string) {
     prisma.labReportDocument.findMany({
       where: { patientId },
       orderBy: [{ reportDate: "desc" }, { createdAt: "desc" }],
-      select: { id: true, filename: true, reportNo: true, reportDate: true, sourceFolder: true },
+      select: {
+        id: true,
+        filename: true,
+        reportNo: true,
+        reportDate: true,
+        sourceFolder: true,
+        createdAt: true,
+      },
     }),
   ]);
 
@@ -222,11 +229,13 @@ export async function getPatientClinicalHistory(patientId: string) {
   }
   for (const document of documents) {
     timeline.push({
-      date: document.reportDate ?? new Date(0),
+      // A scan without a readable report date is dated by the day it was archived;
+      // no clinical date is invented for it.
+      date: document.reportDate ?? document.createdAt,
       type: "LAB_PDF",
       title: `Report PDF ${document.reportNo ?? document.filename}`,
-      detail: document.sourceFolder ?? "",
-      href: `/documents/reports/${document.id}`,
+      detail: document.reportDate ? (document.sourceFolder ?? "") : "Date not legible on the scan",
+      href: `/api/laboratory/reports/${document.id}/file`,
     });
   }
 

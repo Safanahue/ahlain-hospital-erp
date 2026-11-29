@@ -73,7 +73,13 @@ describe("Permission catalogue and role defaults", () => {
 
   it("matches the agreed module matrix", () => {
     expect(ROLE_PERMISSION_DEFAULTS.RECEPTION).toContain("patients.manage");
-    expect(ROLE_PERMISSION_DEFAULTS.RECEPTION).not.toContain("billing.collect");
+    // Reception collects payments at the counter, but the finance controls
+    // (reconciliation, tariff management, billing administration) stay out.
+    expect(ROLE_PERMISSION_DEFAULTS.RECEPTION).toContain("billing.collect");
+    expect(ROLE_PERMISSION_DEFAULTS.RECEPTION).not.toContain("billing.reconcile");
+    expect(ROLE_PERMISSION_DEFAULTS.RECEPTION).not.toContain("services.manage");
+    expect(ROLE_PERMISSION_DEFAULTS.RECEPTION).not.toContain("reports.view");
+    expect(ROLE_PERMISSION_DEFAULTS.RECEPTION).not.toContain("audit.view");
     expect(ROLE_PERMISSION_DEFAULTS.BILLING_STAFF).toContain("billing.collect");
     expect(ROLE_PERMISSION_DEFAULTS.ACCOUNTS).toContain("billing.reconcile");
     expect(ROLE_PERMISSION_DEFAULTS.ACCOUNTS).not.toContain("patients.view");
@@ -111,21 +117,23 @@ describe("Overrides", () => {
 
 describe("Admin permission management", () => {
   it("stores only deviations from the role defaults and audits the change", async () => {
+    // `billing.collect` is a Reception default now, so the only rows stored
+    // are real deviations: one extra grant and one revocation.
     const desired = [
       ...ROLE_PERMISSION_DEFAULTS.RECEPTION,
-      "billing.collect" as const,
+      "lab.access" as const,
     ].filter((key) => key !== "dental.access");
 
     const saved = await setUserPermissions(reception.id, { permissions: desired }, admin);
 
-    expect(saved).toContain("billing.collect");
+    expect(saved).toContain("lab.access");
     expect(saved).not.toContain("dental.access");
 
     const rows = await prisma.userPermission.findMany({
       where: { userId: reception.id },
     });
     expect(rows).toHaveLength(2);
-    expect(rows.find((row) => row.permission === "billing.collect")?.allowed).toBe(true);
+    expect(rows.find((row) => row.permission === "lab.access")?.allowed).toBe(true);
     expect(rows.find((row) => row.permission === "dental.access")?.allowed).toBe(false);
 
     const audit = await prisma.auditLog.findFirst({
@@ -133,13 +141,14 @@ describe("Admin permission management", () => {
     });
     expect(audit).not.toBeNull();
     expect((audit?.after as { permissions?: string[] })?.permissions).toContain(
-      "billing.collect",
+      "lab.access",
     );
   });
 
   it("resolves the saved overrides back into an effective permission set", async () => {
     const permissions = await getPermissionsFor(reception);
     expect(permissions.has("billing.collect")).toBe(true);
+    expect(permissions.has("lab.access")).toBe(true);
     expect(permissions.has("dental.access")).toBe(false);
     expect(permissions.has("users.manage")).toBe(false);
   });

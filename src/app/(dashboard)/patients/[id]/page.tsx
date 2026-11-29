@@ -368,11 +368,22 @@ export default async function PatientDetailPage({
 
       {tab === "lab" ? (
         <section className="card overflow-hidden">
-          <div className="card-header">
-            <h2 className="card-title">Laboratory history</h2>
-            <p className="card-subtitle">
-              Accessions, results and archived report files · {history.labOrders.length} records
-            </p>
+          <div className="card-header flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="card-title">Laboratory history</h2>
+              <p className="card-subtitle">
+                Accessions, results and archived report files · {history.labOrders.length} records
+              </p>
+            </div>
+            {history.labOrders.length > 0 ? (
+              <a
+                href={`/api/laboratory/orders/pdf?patientId=${patient.id}`}
+                className="btn btn-secondary btn-sm"
+                title="Download every laboratory report for this patient"
+              >
+                All reports (PDF)
+              </a>
+            ) : null}
           </div>
           <div className="overflow-x-auto">
             <Table>

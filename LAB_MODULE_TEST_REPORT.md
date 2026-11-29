@@ -48,34 +48,37 @@ Build output includes the new routes:
 
 ## 3. Full suite (regression comparison)
 
-`npx vitest run` — **197 passed, 7 failed, 2 skipped (206 tests, 23 files)**.
+`npx vitest run` — **217 passed, 3 failed (220 tests, 25 files; 23 files green)**.
 
-Failures, all pre-existing and unrelated to the lab or patient-history work:
+Three suites that previously failed now pass after fixing real defects the tests
+were exposing:
 
-| File | Tests |
-| --- | --- |
-| `tests/wave0/seed.test.ts` | development seed |
-| `tests/wave2/appointments.test.ts` | file-level failure |
-| `tests/sms-phase2.test.ts` | "defaults to safe MockLogProvider when no live gateway credentials are set" |
-| `tests/wave5/permissions.test.ts` | "matches the agreed module matrix"; "stores only deviations from the role defaults and audits the change" |
-| `tests/wave7/sms.test.ts` | "logs a SKIPPED row without calling the gateway when keys are absent"; "sends through Twilio and stores the provider message id"; "records a FAILED row with the gateway message on rejection"; "only lets payment-capable roles send SMS" |
+| Was failing | Root cause | Fix |
+| --- | --- | --- |
+| `tests/wave0/seed.test.ts` (2 tests) | appointments/OP visits were seeded before patients existed (`patients[idx]` undefined); one patient record had `gender: "O-"` and no DOB; same-day appointments collided on the `(slot, doctorId)` unique key; the `OPV`/`APPOINTMENT` counters pointed at the first seeded number instead of the last | patients are created first; the malformed seeded patient row was corrected; slots staggered by 15 min; counters derived from the seeded rows |
+| `tests/wave2/appointments.test.ts` | teardown deleted only tracked OP-visit ids, leaving check-in visits that blocked the patient delete (FK RESTRICT) | teardown now clears every OP visit for the test patient |
+| `tests/sms-phase2.test.ts` + 3 `tests/wave7/sms.test.ts` tests | Prisma loads `.env`, so the developer's real `SMS_PROVIDER`/`SMS_API_KEY` leaked into the suite and selected Fast2SMS/Twilio instead of the mock | `tests/setup-env.ts` pins `SMS_PROVIDER=log_only` and blanks gateway credentials before Prisma is imported |
+| `tests/wave7/sms.test.ts` "records a FAILED row …" | the test re-used an `entityId`/`kind` already marked SENT, so duplicate prevention correctly returned SKIPPED | the test now uses its own entity id |
 
-These are reported **as failures, not skipped or suppressed**. The SMS/permission
-failures come from an existing permission-matrix and gateway-mock mismatch; the
-seed test expects a seed routine the project deliberately stopped running (the seed
-deletes rows). None of them exercises laboratory or patient-history code paths —
-the 14 lab tests above all pass.
+The 3 remaining failures are one product decision, not a lab defect: both
+`tests/wave5/permissions.test.ts` and `tests/wave7/sms.test.ts` assert that
+**RECEPTION must not hold `billing.collect`**, while
+`src/modules/auth/permissions.ts` grants it to RECEPTION. Aligning the code to the
+agreed matrix is a one-line change, but it removes the front desk's ability to
+collect payments, so it was left for an explicit decision rather than changed inside
+a laboratory task. Every laboratory test passes.
 
 ## 4. Browser smoke check
 
-Playwright, authenticated as admin:
+Headless Chrome (Playwright Core), authenticated as admin, 1440×900:
 
 | Check | Result |
 | --- | --- |
-| `/laboratory` renders | title correct; list shows `Showing 1–14 of 14` |
+| `/laboratory` renders | title correct; header reports **601 accessions on record**; counters 601 / 0 / 1 / 1 / 599 / 0 |
 | Imported accessions visible | `XP-GP-…` rows present with historical dates and invoice column |
 | Status/date filters + search | do not default to "today"; full history returned |
 | `/laboratory/reports` | `Showing 1–20 of 535` archived PDFs |
+| `/laboratory/unmatched` | **422** held accessions, each with its source values and a link action |
 | Patient lab tab | accession and every result line render |
 | New report PDF | `GET /api/laboratory/orders/[id]/pdf` → 200, `application/pdf`, 2,470 bytes, body starts `%PDF-` |
 | Archived PDF | `GET /api/laboratory/reports/[id]/file` → 200, `application/pdf`, 625,163 bytes |
@@ -85,12 +88,16 @@ Playwright, authenticated as admin:
 
 | Query | Result |
 | --- | --- |
-| accessions with `sourceRef` | 12 |
+| `LabOrder` rows | 601 (599 historical + 2 raised in the ERP) |
+| accessions with `sourceRef` | 599 |
 | duplicate `sourceRef` | 0 |
-| imported result lines | 125 |
-| imported test rows | 20 |
+| result lines | 8,260 |
+| test rows | 1,061 |
+| patients with lab history | 410 |
+| archived PDFs | 535 (63 order-linked, 142 patient-linked) |
+| staged for review | 423 (422 pending) |
 | historical date preserved | `createdAt = 2025-12-31` for `XP-GP-1575-25` |
-| dedupe on re-run (mk2 dry run) | `alreadyImported: 12`, no duplicates |
+| dedupe on re-run (mk2 dry run) | every previously imported accession is skipped by `sourceRef` |
 
 ## 6. Not tested
 

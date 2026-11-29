@@ -55,10 +55,11 @@ Importer dry run (`node scripts/import-xpertz-labs.mjs --file docs/xpertz-stagin
 | Planned new `LabOrderTest` rows | 902 |
 | Planned new `LabOrderResult` rows | 7,003 |
 
-Applied to the local database so far: **12 accessions**, 20 test rows, 125 result
-lines — a deliberate pilot to prove dates, results, ranges and dedupe before a full
-run. Verified in the DB afterwards: `orderNo = XP-GP-1575-25`, `sourceRef =
-xpertz:26013|GP-1575-25`, `createdAt = 2025-12-31`, results such as
+Applied to the local database: **587 mk2 accessions** (plus the 12-accession mk7
+pilot) = 599 historical accessions, 1,061 test rows and 8,260 result lines; the 423
+accessions that could not be matched are staged in `LabUnmatchedAccession` (422 still
+pending). The pilot record still verifies date fidelity: `orderNo = XP-GP-1575-25`,
+`sourceRef = xpertz:26013|GP-1575-25`, `createdAt = 2025-12-31`, results such as
 `178 mg/dl` with range `70 -140 mg/dl`.
 
 ## 4. Decisions that protect data fidelity
@@ -92,4 +93,4 @@ select count(*) from "LabOrderResult" r join "LabOrder" o on o.id = r."orderId" 
 select "matchConfidence", count(*) from "LabReportDocument" group by 1;
 ```
 
-First three return: 12 rows, 0 rows, 125.
+First three now return: 599 rows, 0 rows, 8,135 (the pilot's 125 plus the mk2 run).
