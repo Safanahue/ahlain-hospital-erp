@@ -120,6 +120,17 @@ export default async function LaboratoryPage({
     })),
   }));
 
+  /** Distinct parameters saved per test in the reference-range library. */
+  const libraryTests = (() => {
+    const byTest = new Map<string, Set<string>>();
+    for (const range of initialRanges) {
+      const parameters = byTest.get(range.testName) ?? new Set<string>();
+      parameters.add(range.parameterName.trim().toLowerCase());
+      byTest.set(range.testName, parameters);
+    }
+    return [...byTest].map(([name, parameters]) => ({ name, parameterCount: parameters.size }));
+  })();
+
   const carryingQuery = {
     q: q || undefined,
     status: status !== "ALL" ? status : undefined,
@@ -183,6 +194,11 @@ export default async function LaboratoryPage({
 
       <NewLabOrderForm
         doctors={doctors}
+        presets={resultTemplates.map((template) => ({
+          id: template.id,
+          name: template.name,
+          parameters: template.parameters.map((parameter) => ({ name: parameter.name })),
+        }))}
         catalogServices={labServices.map((service) => ({
           id: service.id,
           name: service.name,
@@ -190,6 +206,7 @@ export default async function LaboratoryPage({
           pricePaise: service.pricePaise,
           category: service.category,
         }))}
+        libraryTests={libraryTests}
       />
 
       {/* Filters — empty by default so historical orders are always visible */}
@@ -257,7 +274,13 @@ export default async function LaboratoryPage({
       </form>
 
       <ReferenceRangesManager
-        services={labServices.map((s) => ({ id: s.id, name: s.name, code: s.code }))}
+        services={labServices.map((s) => ({
+          id: s.id,
+          name: s.name,
+          code: s.code,
+          pricePaise: s.pricePaise,
+          category: s.category,
+        }))}
         initialRanges={initialRanges}
         canManage={canManageRefRanges}
       />
@@ -409,6 +432,7 @@ export default async function LaboratoryPage({
                           patientAge={order.patient.age}
                           patientGender={order.patient.gender}
                           testName={order.tests[0]?.testName ?? order.testName}
+                          orderTemplateId={order.template?.id ?? null}
                           templates={resultTemplates}
                         />
                       </TableCell>

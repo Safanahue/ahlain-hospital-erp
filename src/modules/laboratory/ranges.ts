@@ -71,6 +71,45 @@ export function buildDisplayRange(
   return null;
 }
 
+/**
+ * Reads the numeric bounds written in a display string ("70 - 99 mg/dL",
+ * "< 200", "> 40"). Returns null when the display carries no usable numbers.
+ */
+export function parseDisplayBounds(
+  display: string | null | undefined,
+): { min: number | null; max: number | null } | null {
+  const text = (display ?? "").replace(/,/g, "").trim();
+  if (!text) return null;
+  const numbers = text.match(/\d+(?:\.\d+)?/g);
+  if (!numbers || numbers.length === 0) return null;
+
+  const values = numbers.map(Number).filter((value) => Number.isFinite(value));
+  if (values.length === 0) return null;
+  if (values.length === 1) {
+    if (/^\s*</.test(text)) return { min: null, max: values[0] };
+    if (/^\s*>/.test(text)) return { min: values[0], max: null };
+    return null;
+  }
+  return { min: values[0], max: values[1] };
+}
+
+/**
+ * True when a stored display override contradicts the configured min/max (for
+ * example min 7 / max 9 but the display says "70 - 99 mg/dL"). Used only to
+ * flag a row for review — nothing is rewritten.
+ */
+export function rangeDisplayMismatch(
+  min: number | null | undefined,
+  max: number | null | undefined,
+  display: string | null | undefined,
+): boolean {
+  const parsed = parseDisplayBounds(display);
+  if (!parsed) return false;
+  if (min != null && parsed.min != null && Math.abs(parsed.min - min) > 1e-9) return true;
+  if (max != null && parsed.max != null && Math.abs(parsed.max - max) > 1e-9) return true;
+  return false;
+}
+
 /** "13 – 17 g/dL", "> 5", "< 200 mg/dL" … */
 export function formatRangeBounds(
   min: number | null | undefined,

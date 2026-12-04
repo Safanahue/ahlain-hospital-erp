@@ -1,0 +1,301 @@
+{
+  "extractedOn": "2026-12-04",
+  "sourceFolder": "new lab test/",
+  "sourceFiles": [
+    "WhatsApp Image 2026-12-03 at 2.10.41 PM.jpeg",
+    "WhatsApp Image 2026-12-03 at 2.11.15 PM.jpeg",
+    "WhatsApp Image 2026-12-03 at 2.11.39 PM.jpeg",
+    "WhatsApp Image 2026-12-03 at 2.12.07 PM.jpeg",
+    "WhatsApp Image 2026-12-03 at 2.12.17 PM.jpeg",
+    "WhatsApp Image 2026-12-03 at 2.12.54 PM.jpeg",
+    "WhatsApp Image 2026-12-03 at 2.13.05 PM (1).jpeg",
+    "WhatsApp Image 2026-12-03 at 2.13.05 PM.jpeg",
+    "WhatsApp Image 2026-12-03 at 2.13.06 PM.jpeg",
+    "WhatsApp Image 2026-12-03 at 2.13.18 PM.jpeg",
+    "WhatsApp Image 2026-12-03 at 2.13.44 PM.jpeg"
+  ],
+  "notes": [
+    "Prices come from invoice 261213 (printed BILL). They are invoice amounts, not a confirmed price list.",
+    "Reference ranges come from the LabSoft report templates and the printed report (pages 1-3 of 3).",
+    "Patient result values on the screenshots were NOT used as reference ranges.",
+    "Existing ERP tests are extended, never re-priced, by this import."
+  ],
+  "adjustments": [
+    {
+      "code": "LAB-RENAL-FUNCTION-TEST",
+      "name": "RENAL FUNCTION TEST",
+      "priceRupees": 300,
+      "reason": "Hand-added stub in the live catalogue priced at Rs 0; the source invoice 261213 bills it at Rs 300."
+    },
+    {
+      "code": "LAB-TFT",
+      "name": "THYROID FUNCTION TEST",
+      "priceRupees": 400,
+      "reason": "Hand-added stub 'tft' priced at Rs 0; source invoice 261213 names it THYROID FUNCTION TEST and bills Rs 400."
+    }
+  ],
+  "tests": [
+    {
+      "name": "RENAL FUNCTION TEST",
+      "code": "LAB-RFT",
+      "category": "Biochemistry",
+      "priceRupees": 300,
+      "sampleType": null,
+      "source": "BIOCHEMISTRY template (2.12.17 PM) + printed report p3 (2.13.05 PM (1)) + bill 261213 (2.13.18 PM)",
+      "parameters": [
+        { "name": "Blood Urea", "unit": "mg/dl", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 10, "max": 45, "display": "10 - 45 mg/dl" }] },
+        { "name": "Serum Creatinine", "unit": "mg/dl", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 0.7, "max": 1.4, "display": "0.7 - 1.4 mg/dl" }] },
+        { "name": "Serum Uric Acid", "unit": "mg/dl", "ranges": [
+          { "gender": "Male", "ageGroup": "Adult", "min": 3.6, "max": 7.7, "display": "3.6 - 7.7 mg/dl" },
+          { "gender": "Female", "ageGroup": "Adult", "min": 2.5, "max": 6.7, "display": "2.5 - 6.7 mg/dl" }
+        ] }
+      ]
+    },
+    {
+      "name": "LIVER FUNCTION TEST",
+      "code": "LAB-LFT",
+      "category": "Biochemistry",
+      "priceRupees": 400,
+      "sampleType": null,
+      "source": "BIOCHEMISTRY template (2.12.17 PM) + printed report p3 (2.13.05 PM (1)) + bill 261213 (2.13.18 PM)",
+      "parameters": [
+        { "name": "Bilirubin (Total)", "unit": "mg/dl", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 0.1, "max": 1.2, "display": "0.1 - 1.2 mg/dl" }] },
+        { "name": "Bilirubin (Direct)", "unit": "mg/dl", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 0.0, "max": 0.4, "display": "0.0 - 0.4 mg/dl" }] },
+        { "name": "Bilirubin (Indirect)", "unit": "mg/dl", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 0.0, "max": 1.0, "display": "0.0 - 1.0 mg/dl" }] },
+        { "name": "SGOT (AST)", "unit": "U/L", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": null, "max": 45, "display": "Upto 45 U/L" }] },
+        { "name": "SGPT(ALT)", "unit": "U/L", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": null, "max": 49, "display": "Upto 49 U/L" }] },
+        { "name": "Alkaline Phosphatase", "unit": "IU/L", "ranges": [
+          { "gender": "Both", "ageGroup": "Children", "min": 180, "max": 1200, "display": "180 - 1200 IU/L", "notes": "Printed as 'Children : 180 - 1200 IU/L'. Age bracket not stated at source." },
+          { "gender": "Male", "ageGroup": "Adult", "min": 80, "max": 306, "display": "80 - 306 IU/L", "notes": "Printed as 'Men : 80 - 306 IU/L'." },
+          { "gender": "Female", "ageGroup": "Adult", "min": 64, "max": 306, "display": "64 - 306 IU/L" }
+        ] },
+        { "name": "Total Protein", "unit": "gm/dL", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 6.0, "max": 8.5, "display": "6.0 - 8.5 gm/dL" }] },
+        { "name": "Albumin", "unit": "gm/dL", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 3.5, "max": 5.5, "display": "3.5 - 5.5 gm/dL" }] },
+        { "name": "Globulin", "unit": "gm/dL", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 2.5, "max": 4.0, "display": "2.5 - 4.0 gm/dL" }] },
+        { "name": "A/G Ratio", "unit": "", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 1.0, "max": 2.3, "display": "1.0 - 2.3" }] }
+      ]
+    },
+    {
+      "name": "Blood Glucose (Random)",
+      "code": "LAB-GLUR",
+      "category": "Biochemistry",
+      "priceRupees": 20,
+      "sampleType": null,
+      "source": "printed report p3 (2.13.05 PM (1)) + bill 261213 (2.13.18 PM)",
+      "parameters": [
+        { "name": "Blood Glucose (Random)", "unit": "mg/dl", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 70, "max": 140, "display": "70 - 140 mg/dl", "notes": "Printed as '70 140 mg/dl' (separator missing at source)." }] }
+      ]
+    },
+    {
+      "name": "Blood Glucose (PPBS)",
+      "code": "LAB-PPBS",
+      "category": "Biochemistry",
+      "priceRupees": 20,
+      "sampleType": null,
+      "source": "bill 261213 (2.13.18 PM)",
+      "parameters": []
+    },
+    {
+      "name": "Troponin I (Qualitative)",
+      "code": "LAB-TROP",
+      "category": "Biochemistry",
+      "priceRupees": 550,
+      "sampleType": null,
+      "source": "bill 261213 (2.13.18 PM)",
+      "parameters": []
+    },
+    {
+      "name": "BLEEDING TIME",
+      "code": "LAB-BT",
+      "category": "Haematology",
+      "priceRupees": 35,
+      "sampleType": null,
+      "source": "bill 261213 (2.13.18 PM)",
+      "parameters": []
+    },
+    {
+      "name": "CLOTTING TIME",
+      "code": "LAB-CT",
+      "category": "Haematology",
+      "priceRupees": 35,
+      "sampleType": null,
+      "source": "bill 261213 (2.13.18 PM)",
+      "parameters": []
+    },
+    {
+      "name": "PREGNANCY TEST (Card)",
+      "code": "LAB-PREG",
+      "category": "Serology",
+      "priceRupees": 100,
+      "sampleType": null,
+      "source": "bill 261213 (2.13.18 PM)",
+      "parameters": []
+    },
+    {
+      "name": "Vitamin B12",
+      "code": "LAB-B12",
+      "category": "Biochemistry",
+      "priceRupees": 600,
+      "sampleType": null,
+      "source": "bill 261213 (2.13.18 PM)",
+      "parameters": []
+    },
+    {
+      "name": "Vitamin D3",
+      "code": "LAB-VITD",
+      "category": "Biochemistry",
+      "priceRupees": 900,
+      "sampleType": null,
+      "source": "bill 261213 (2.13.18 PM)",
+      "parameters": []
+    },
+    {
+      "name": "CRP",
+      "code": "LAB-CRP",
+      "category": "Serology",
+      "priceRupees": 300,
+      "sampleType": null,
+      "source": "bill 261213 (2.13.18 PM)",
+      "parameters": []
+    },
+    {
+      "name": "Urine Culture & Sensitivity",
+      "code": "LAB-UCULT",
+      "category": "Microbiology",
+      "priceRupees": 350,
+      "sampleType": null,
+      "source": "bill 261213 (2.13.18 PM)",
+      "parameters": []
+    },
+    {
+      "name": "Sodium",
+      "code": "LAB-NA",
+      "category": "Biochemistry",
+      "priceRupees": 200,
+      "sampleType": null,
+      "source": "bill 261213 (2.13.18 PM)",
+      "parameters": []
+    },
+    {
+      "name": "Potassium",
+      "code": "LAB-K",
+      "category": "Biochemistry",
+      "priceRupees": 200,
+      "sampleType": null,
+      "source": "bill 261213 (2.13.18 PM)",
+      "parameters": []
+    },
+    {
+      "name": "HBA1C",
+      "code": "LAB-HBA1C",
+      "category": "Biochemistry",
+      "priceRupees": 400,
+      "sampleType": null,
+      "source": "bill 261213 (2.13.18 PM)",
+      "parameters": []
+    },
+    {
+      "name": "TSH",
+      "code": "LAB-TSH",
+      "category": "Biochemistry",
+      "priceRupees": 180,
+      "sampleType": null,
+      "source": "bill 261213 (2.13.18 PM)",
+      "parameters": []
+    },
+    {
+      "name": "THYROID FUNCTION TEST",
+      "code": "LAB-TFT",
+      "category": "Biochemistry",
+      "priceRupees": 400,
+      "sampleType": null,
+      "source": "bill 261213 (2.13.18 PM)",
+      "parameters": [],
+      "warning": "May overlap the existing LAB-THY 'Thyroid Profile (T3, T4, TSH)' at Rs 600. Kept separate because the source names differ."
+    },
+    {
+      "name": "Absolute Eosinophil Count (AEC)",
+      "code": "LAB-AEC",
+      "category": "Haematology",
+      "priceRupees": 250,
+      "sampleType": null,
+      "source": "bill 261213 (2.13.18 PM)",
+      "parameters": []
+    },
+
+    {
+      "name": "Full Blood Count (FBC)",
+      "code": null,
+      "existingCode": "LAB-FBC",
+      "category": "Haematology",
+      "priceRupees": null,
+      "source": "CBC template (2.10.41 PM, 2.11.15 PM) + printed report p1 (2.12.54 PM)",
+      "parameters": [
+        { "name": "Total R.B.C Count", "unit": "Million/cu.mm", "ranges": [
+          { "gender": "Male", "ageGroup": "Adult", "min": 4.5, "max": 6, "display": "4.5 - 6 Million/cu.mm" },
+          { "gender": "Female", "ageGroup": "Adult", "min": 4, "max": 5.5, "display": "4 - 5.5 Million/cu.mm" }
+        ] },
+        { "name": "PCV", "unit": "Volume%", "ranges": [
+          { "gender": "Male", "ageGroup": "Adult", "min": 40, "max": 54, "display": "40 - 54 Volume%" },
+          { "gender": "Female", "ageGroup": "Adult", "min": 36, "max": 47, "display": "36 - 47 Volume%" }
+        ] },
+        { "name": "MCV", "unit": "fl", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 80, "max": 100, "display": "80 - 100 fl" }] },
+        { "name": "MCH", "unit": "pg", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 27, "max": 32, "display": "27 - 32 pg" }] },
+        { "name": "MCHC", "unit": "g/dL", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 30, "max": 36, "display": "30 - 36 g/dL" }] },
+        { "name": "RDW-CV", "unit": "%", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 11, "max": 16, "display": "11 - 16 %" }] },
+        { "name": "RDW-SD", "unit": "fl", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 35, "max": 56, "display": "35 - 56 fl" }] },
+        { "name": "Neutrophils", "unit": "%", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 40, "max": 70, "display": "40 - 70 %" }] },
+        { "name": "Lymphocytes", "unit": "%", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 20, "max": 50, "display": "20 - 50 %" }] },
+        { "name": "Eosinophils", "unit": "%", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 0, "max": 5, "display": "0 - 5 %" }] },
+        { "name": "Monocytes", "unit": "%", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 0, "max": 2, "display": "0 - 2 %" }] },
+        { "name": "Basophils", "unit": "%", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 0, "max": 1, "display": "0 - 1 %" }] },
+        { "name": "MPV", "unit": "fl", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 6.5, "max": 11, "display": "6.5 - 11 fl" }] },
+        { "name": "PCT", "unit": "%", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 0.108, "max": 0.282, "display": "0.108 - 0.282 %" }] },
+        { "name": "PDW", "unit": "fl", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 10, "max": 18, "display": "10 - 18 fl" }] },
+        { "name": "LPCR", "unit": "%", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": 13, "max": 43, "display": "13 - 43 %" }] },
+        { "name": "E.S.R", "unit": "mm/hour", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": null, "max": 20, "display": "< 20 mm/hour" }] }
+      ]
+    },
+    {
+      "name": "Lipid Profile",
+      "code": null,
+      "existingCode": "LAB-LIPID",
+      "category": "Biochemistry",
+      "priceRupees": null,
+      "source": "LIPID PROFILE template (2.13.44 PM)",
+      "parameters": [
+        { "name": "VLDL", "unit": "mg/dl", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": null, "max": 28, "display": "< 28 mg/dl" }] },
+        { "name": "Cholesterol/HDL ratio", "unit": "", "ranges": [{ "gender": "Both", "ageGroup": "Adult", "min": null, "max": 6, "display": "< 6" }] }
+      ]
+    },
+    {
+      "name": "Urine Routine Examination",
+      "code": null,
+      "existingCode": "LAB-URINE",
+      "category": "Urine Analysis",
+      "priceRupees": null,
+      "source": "URINE ANALYSIS template (2.11.39 PM, 2.12.07 PM) + printed report p2 (2.13.05 PM)",
+      "parameters": [
+        { "name": "Colour", "unit": "", "ranges": [] },
+        { "name": "Appearance", "unit": "", "ranges": [] },
+        { "name": "Ph", "unit": "", "ranges": [] },
+        { "name": "Specific Gravity", "unit": "", "ranges": [] },
+        { "name": "Albumin", "unit": "", "ranges": [] },
+        { "name": "Urine Sugar", "unit": "", "ranges": [] },
+        { "name": "Acetone", "unit": "", "ranges": [] },
+        { "name": "Bile Salts", "unit": "", "ranges": [] },
+        { "name": "Bile Pigment", "unit": "", "ranges": [] },
+        { "name": "Urobilinogen", "unit": "", "ranges": [] },
+        { "name": "Bence Jones Protein", "unit": "", "ranges": [] },
+        { "name": "Ketone Bodies", "unit": "", "ranges": [] },
+        { "name": "W.B.C ( Pus cells )", "unit": "/HPF", "ranges": [] },
+        { "name": "R.B.C", "unit": "/HPF", "ranges": [] },
+        { "name": "Epithelial Cells", "unit": "/HPF", "ranges": [] },
+        { "name": "Casts", "unit": "/HPF", "ranges": [] },
+        { "name": "Crystals", "unit": "/HPF", "ranges": [] },
+        { "name": "Bacteria", "unit": "/HPF", "ranges": [] },
+        { "name": "Yeast Cells", "unit": "/HPF", "ranges": [] }
+      ]
+    }
+  ]
+}

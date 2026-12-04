@@ -28,43 +28,177 @@ export type ResultTemplate = {
   }[];
 };
 
+type LibraryRange = {
+  id: string;
+  testName: string;
+  parameterName: string;
+  gender: string;
+  ageGroup: string;
+  minValue: number | null;
+  maxValue: number | null;
+  unit: string;
+  displayRange: string | null;
+  notes: string | null;
+};
+
+const LIBRARY_TEMPLATE_ID = "__library__";
+
+/** Test names compared without punctuation or bracketed specimen hints. */
+function normaliseTestName(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/\(.*?\)/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function sameTestName(left: string, right: string): boolean {
+  const a = normaliseTestName(left);
+  const b = normaliseTestName(right);
+  if (!a || !b) return false;
+  return a === b || a.includes(b) || b.includes(a);
+}
+
+/**
+ * Template to preselect when the dialog opens: the order's own preset first,
+ * then the test's reference-range library, then a name match. Never an
+ * unrelated preset — entering a test under the wrong parameter set is worse
+ * than asking the user to pick one.
+ */
+function chooseDefaultTemplate(
+  templates: ResultTemplate[],
+  library: ResultTemplate | null,
+  testName: string,
+  orderTemplateId?: string | null,
+): string {
+  const source = library ? [...templates, library] : templates;
+  if (orderTemplateId && source.some((item) => item.id === orderTemplateId)) {
+    return orderTemplateId;
+  }
+  if (library) return library.id;
+  const lower = testName.trim().toLowerCase();
+  const matched = source.find(
+    (item) =>
+      item.name.trim().toLowerCase() === lower ||
+      lower.includes(item.name.trim().toLowerCase()) ||
+      item.name.trim().toLowerCase().includes(lower),
+  );
+  return matched?.id ?? "";
+}
+
 export default function LabResultEntry({
   orderId,
   testName,
+  orderTemplateId,
   patient,
   templates,
 }: {
   orderId: string;
   testName: string;
+  orderTemplateId?: string | null;
   patient: { age: number; gender: string };
   templates: ResultTemplate[];
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [loadingRanges, setLoadingRanges] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [findings, setFindings] = useState("");
+  const [libraryTemplate, setLibraryTemplate] = useState<ResultTemplate | null>(null);
 
-  const defaultTemplateId = useMemo(() => {
-    const lower = testName.toLowerCase();
-    const matched = templates.find(
-      (template) =>
-        lower.includes(template.name.toLowerCase()) ||
-        template.name.toLowerCase().includes(lower),
-    );
-    return matched?.id ?? templates[0]?.id ?? "";
-  }, [templates, testName]);
+  /** Presets plus, when a test has library ranges but no preset, a library view. */
+  const allTemplates = useMemo(
+    () => (libraryTemplate ? [...templates, libraryTemplate] : templates),
+    [templates, libraryTemplate],
+  );
+
+  const defaultTemplateId = useMemo(
+    () => chooseDefaultTemplate(templates, libraryTemplate, testName, orderTemplateId),
+    [templates, libraryTemplate, testName, orderTemplateId],
+  );
 
   const [templateId, setTemplateId] = useState(defaultTemplateId);
   const [values, setValues] = useState<Record<string, string>>({});
 
-  const template = templates.find((item) => item.id === templateId) ?? null;
+  const template = allTemplates.find((item) => item.id === templateId) ?? null;
+
+  /**
+   * Loads the test's configured parameters from the reference-range library.
+   * Only existing rows are used — nothing is invented when the test has none.
+   */
+  async function fetchLibraryRows(search: string): Promise<LibraryRange[]> {
+    const res = await fetch(`/api/laboratory/reference-ranges?${search}`, { cache: "no-store" });
+    const data = await res.json().catch(() => ({}));
+    return Array.isArray(data.items) ? (data.items as LibraryRange[]) : [];
+  }
+
+  async function loadLibraryParameters(): Promise<ResultTemplate | null> {
+    setLoadingRanges(true);
+    try {
+      let rows = await fetchLibraryRows(`testName=${encodeURIComponent(testName)}`);
+      if (rows.length === 0) {
+        // Imported accessions often carry a longer name than the library row
+        // ("Full Blood Count (FBC / CBC)" vs "Full Blood Count (FBC)"), so
+        // retry on the base name and keep only rows that belong to this test.
+        const base = testName.split("(")[0].trim();
+        if (base && base !== testName.trim()) {
+          const candidates = await fetchLibraryRows(`q=${encodeURIComponent(base)}`);
+          rows = candidates.filter((row) => sameTestName(row.testName, testName));
+        }
+      }
+      if (rows.length === 0) {
+        setLibraryTemplate(null);
+        return null;
+      }
+      const nextLibrary: ResultTemplate = {
+        id: LIBRARY_TEMPLATE_ID,
+        name: `Reference range library — ${testName}`,
+        category: "",
+        parameters: rows.map((row, index) => ({
+          id: `lib-${row.id}`,
+          section: "",
+          name: row.parameterName,
+          unit: row.unit,
+          dataType: "NUMERIC",
+          sortOrder: index,
+          ranges: [
+            {
+              gender: row.gender,
+              ageMinYears: null,
+              ageMaxYears: null,
+              minValue: row.minValue,
+              maxValue: row.maxValue,
+              displayRange: row.displayRange,
+              notes: row.notes,
+            },
+          ],
+        })),
+      };
+      setLibraryTemplate(nextLibrary);
+      return nextLibrary;
+    } catch {
+      setLibraryTemplate(null);
+      return null;
+    } finally {
+      setLoadingRanges(false);
+    }
+  }
 
   function reset() {
     setTemplateId(defaultTemplateId);
     setValues({});
     setFindings("");
     setError(null);
+  }
+
+  async function openDialog() {
+    setOpen(true);
+    setValues({});
+    setFindings("");
+    setError(null);
+    const library = orderTemplateId ? libraryTemplate : await loadLibraryParameters();
+    setTemplateId(chooseDefaultTemplate(templates, library, testName, orderTemplateId));
   }
 
   function rowsForEntry() {
@@ -94,8 +228,11 @@ export default function LabResultEntry({
       return;
     }
 
+    const isLibraryTemplate = template.id === LIBRARY_TEMPLATE_ID;
     const results = rowsForEntry().map(({ parameter, range, reference }, index) => ({
-      parameterId: parameter.id,
+      // Library rows are not preset parameters, so the snapshot stores the
+      // name/unit/range only and leaves parameterId null.
+      parameterId: isLibraryTemplate ? null : parameter.id,
       section: parameter.section,
       parameterName: parameter.name,
       resultValue: values[parameter.id].trim(),
@@ -111,7 +248,11 @@ export default function LabResultEntry({
       const res = await fetch(`/api/laboratory/orders/${orderId}/results`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ templateId: template.id, findings, results }),
+        body: JSON.stringify({
+          templateId: isLibraryTemplate ? null : template.id,
+          findings,
+          results,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Failed to save results");
@@ -132,7 +273,7 @@ export default function LabResultEntry({
         className="btn btn-primary btn-sm"
         onClick={() => {
           reset();
-          setOpen(true);
+          void openDialog();
         }}
         title="Enter results from a saved report preset"
       >
@@ -173,15 +314,28 @@ export default function LabResultEntry({
                   }}
                 >
                   <option value="">Select a preset…</option>
-                  {templates.map((item) => (
+                  {allTemplates.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.name} ({item.parameters.length} parameters)
                     </option>
                   ))}
                 </select>
-                {templates.length === 0 ? (
+                {loadingRanges ? (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Loading configured parameters for this test…
+                  </p>
+                ) : null}
+                {allTemplates.length === 0 ? (
                   <p className="mt-1 text-xs text-danger">
-                    No presets available. Create one under Laboratory → Report presets.
+                    No presets or configured parameters found. Create a preset under Laboratory →
+                    Report presets, or add ranges in the reference library.
+                  </p>
+                ) : null}
+                {libraryTemplate ? (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {libraryTemplate.parameters.length} parameter
+                    {libraryTemplate.parameters.length === 1 ? "" : "s"} loaded from the
+                    reference range library for {testName}.
                   </p>
                 ) : null}
               </div>

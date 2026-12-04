@@ -13,6 +13,7 @@ export default function LabOrderActions({
   patientAge,
   patientGender,
   testName,
+  orderTemplateId,
   templates,
 }: {
   orderId: string;
@@ -21,6 +22,7 @@ export default function LabOrderActions({
   patientAge: number;
   patientGender: string;
   testName: string;
+  orderTemplateId?: string | null;
   templates: ResultTemplate[];
 }) {
   const router = useRouter();
@@ -126,6 +128,7 @@ export default function LabOrderActions({
           <LabResultEntry
             orderId={orderId}
             testName={testName}
+            orderTemplateId={orderTemplateId ?? null}
             patient={{ age: patientAge, gender: patientGender }}
             templates={templates}
           />

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Loader2, X } from "lucide-react";
+import { Plus, Loader2, X, Search, AlertTriangle } from "lucide-react";
 import PatientAutocomplete, { type PatientSearchResult } from "@/modules/patients/components/PatientAutocomplete";
 
 type DoctorOption = { id: string; name: string };
@@ -12,6 +12,12 @@ type ServiceOption = {
   code: string;
   pricePaise: number;
   category?: string | null;
+};
+
+type PresetOption = {
+  id: string;
+  name: string;
+  parameters: { name: string }[];
 };
 
 type PickedTest = {
@@ -39,15 +45,21 @@ const DEPARTMENTS = [
 export default function NewLabOrderForm({
   doctors,
   catalogServices = [],
+  presets = [],
+  libraryTests = [],
 }: {
   doctors: DoctorOption[];
   catalogServices?: ServiceOption[];
+  presets?: PresetOption[];
+  libraryTests?: { name: string; parameterCount: number }[];
 }) {
   const router = useRouter();
   const [patientId, setPatientId] = useState("");
   const [selectedPatient, setSelectedPatient] = useState<PatientSearchResult | null>(null);
   const [orderedById, setOrderedById] = useState("");
   const [picked, setPicked] = useState<PickedTest[]>([]);
+  const [testQuery, setTestQuery] = useState("");
+  const [zeroPriceAcknowledged, setZeroPriceAcknowledged] = useState(false);
   const [customName, setCustomName] = useState("");
   const [customPrice, setCustomPrice] = useState("0");
   const [department, setDepartment] = useState("");
@@ -64,6 +76,46 @@ export default function NewLabOrderForm({
     () => picked.reduce((sum, test) => sum + test.priceRupees, 0),
     [picked],
   );
+  const unpricedCount = useMemo(
+    () => picked.filter((test) => test.priceRupees <= 0).length,
+    [picked],
+  );
+
+  /** Catalogue search over test name, code and category keywords. */
+  const filteredServices = useMemo(() => {
+    const q = testQuery.trim().toLowerCase();
+    if (!q) return catalogServices;
+    return catalogServices.filter((service) =>
+      [service.name, service.code, service.category ?? ""]
+        .join(" ")
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [catalogServices, testQuery]);
+
+  /** Best-effort link to the report preset that carries this test's parameters. */
+  function presetForTest(testName: string): string | null {
+    const lower = testName.trim().toLowerCase();
+    const match = presets.find(
+      (preset) =>
+        preset.name.trim().toLowerCase() === lower ||
+        lower.includes(preset.name.trim().toLowerCase()) ||
+        preset.name.trim().toLowerCase().includes(lower),
+    );
+    return match?.id ?? null;
+  }
+
+  /** Parameters already saved for this test in the reference-range library. */
+  function libraryParameterCount(testName: string): number {
+    const lower = testName.trim().toLowerCase();
+    const match = libraryTests.find(
+      (test) =>
+        test.name.trim().toLowerCase() === lower ||
+        lower.includes(test.name.trim().toLowerCase()) ||
+        test.name.trim().toLowerCase().includes(lower),
+    );
+    return match?.parameterCount ?? 0;
+  }
 
   function toggleService(service: ServiceOption) {
     setPicked((current) => {
@@ -77,9 +129,16 @@ export default function NewLabOrderForm({
           department: department || service.category || undefined,
           sampleType: sampleType || undefined,
           priceRupees: Math.round(service.pricePaise) / 100,
+          templateId: presetForTest(service.name),
         },
       ];
     });
+    setZeroPriceAcknowledged(false);
+  }
+
+  function removeTest(testName: string) {
+    setPicked((current) => current.filter((test) => test.testName !== testName));
+    setZeroPriceAcknowledged(false);
   }
 
   function addCustom() {
@@ -96,16 +155,24 @@ export default function NewLabOrderForm({
         department: department || undefined,
         sampleType: sampleType || undefined,
         priceRupees: Number(customPrice) || 0,
+        templateId: presetForTest(name),
       },
     ]);
     setCustomName("");
     setCustomPrice("0");
+    setZeroPriceAcknowledged(false);
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!patientId || !orderedById || picked.length === 0) {
       setError("Select the patient, the ordering doctor and at least one test");
+      return;
+    }
+    if (raiseInvoice && unpricedCount > 0 && !zeroPriceAcknowledged) {
+      setError(
+        "One or more selected tests have no configured tariff. Set the price in the Lab price list, or confirm that they are intentionally free before raising the invoice.",
+      );
       return;
     }
 
@@ -125,6 +192,7 @@ export default function NewLabOrderForm({
             department: test.department,
             sampleType: test.sampleType,
             priceRupees: test.priceRupees,
+            templateId: test.templateId ?? null,
           })),
           department: department || undefined,
           priority,
@@ -148,9 +216,11 @@ export default function NewLabOrderForm({
       setPatientId("");
       setSelectedPatient(null);
       setPicked([]);
+      setTestQuery("");
       setSampleType("");
       setSampleId("");
       setNotes("");
+      setZeroPriceAcknowledged(false);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save lab order");
@@ -276,40 +346,76 @@ export default function NewLabOrderForm({
             </p>
           </div>
 
-          <div className="max-h-56 overflow-y-auto px-3 py-2">
-            {catalogServices.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                No lab services in the price list yet — add a custom test below.
-              </p>
-            ) : (
-              <div className="grid gap-1.5 md:grid-cols-2">
-                {catalogServices.map((service) => {
-                  const checked = picked.some((test) => test.testName === service.name);
-                  return (
-                    <label
-                      key={service.id}
-                      className={`flex cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs ${
-                        checked ? "border-medical bg-info-bg/40" : "border-line hover:bg-page"
-                      }`}
-                    >
-                      <span className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleService(service)}
-                          className="h-3.5 w-3.5"
-                        />
-                        <span className="font-medium text-navy">{service.name}</span>
-                        <span className="text-[10px] text-muted-foreground">{service.code}</span>
-                      </span>
-                      <span className="font-mono text-muted-foreground">
-                        ₹{(service.pricePaise / 100).toFixed(2)}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
+          <div className="border-b border-line px-3 py-2">
+            <label htmlFor="lab-test-search" className="field-label text-xs">
+              Find a test
+            </label>
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <input
+                id="lab-test-search"
+                type="search"
+                value={testQuery}
+                onChange={(e) => setTestQuery(e.target.value)}
+                placeholder="Search by test name, code or department…"
+                className="input w-full pl-9"
+              />
+            </div>
+
+            <div className="mt-2 max-h-56 overflow-y-auto">
+              {catalogServices.length === 0 ? (
+                <p className="px-1 py-2 text-xs text-muted-foreground">
+                  No lab services in the price list yet — add a custom test below.
+                </p>
+              ) : filteredServices.length === 0 ? (
+                <p className="px-1 py-2 text-xs text-muted-foreground">
+                  No test matches “{testQuery}”. Try another name or code, or add a custom test below.
+                </p>
+              ) : (
+                <ul className="divide-y divide-line">
+                  {filteredServices.map((service) => {
+                    const checked = picked.some((test) => test.testName === service.name);
+                    const price = service.pricePaise / 100;
+                    return (
+                      <li key={service.id}>
+                        <label
+                          className={`flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs ${
+                            checked ? "bg-info-bg/40" : "hover:bg-page"
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleService(service)}
+                              className="h-3.5 w-3.5 shrink-0"
+                            />
+                            <span className="min-w-0">
+                              <span className="block truncate font-medium text-navy">
+                                {service.name}
+                              </span>
+                              <span className="block truncate text-[10px] text-muted-foreground">
+                                {[service.code, service.category].filter(Boolean).join(" · ")}
+                              </span>
+                            </span>
+                          </span>
+                          <span
+                            className={`shrink-0 font-mono ${
+                              price > 0 ? "text-muted-foreground" : "font-semibold text-warning"
+                            }`}
+                          >
+                            {price > 0 ? `₹${price.toFixed(2)}` : "No tariff"}
+                          </span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-end gap-2 border-t border-line px-3 py-2">
@@ -348,18 +454,28 @@ export default function NewLabOrderForm({
             <ul className="divide-y divide-line border-t border-line">
               {picked.map((test) => (
                 <li key={test.testName} className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs">
-                  <span className="font-medium text-navy">{test.testName}</span>
-                  <span className="flex items-center gap-3">
-                    <span className="font-mono text-muted-foreground">
-                      ₹{test.priceRupees.toFixed(2)}
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium text-navy">{test.testName}</span>
+                    <span className="block text-[10px] text-muted-foreground">
+                      {test.testCode ? `${test.testCode} · ` : ""}
+                      {test.templateId
+                        ? "Parameters: linked report preset"
+                        : libraryParameterCount(test.testName) > 0
+                          ? `Parameters: ${libraryParameterCount(test.testName)} in range library`
+                          : "Parameters: none linked"}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-3">
+                    <span
+                      className={`font-mono ${
+                        test.priceRupees > 0 ? "text-muted-foreground" : "font-semibold text-warning"
+                      }`}
+                    >
+                      {test.priceRupees > 0 ? `₹${test.priceRupees.toFixed(2)}` : "No tariff"}
                     </span>
                     <button
                       type="button"
-                      onClick={() =>
-                        setPicked((current) =>
-                          current.filter((item) => item.testName !== test.testName),
-                        )
-                      }
+                      onClick={() => removeTest(test.testName)}
                       className="text-muted-foreground hover:text-danger"
                       aria-label={`Remove ${test.testName}`}
                     >
@@ -386,24 +502,51 @@ export default function NewLabOrderForm({
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
-          <label className="flex items-center gap-2 text-xs text-navy">
-            <input
-              type="checkbox"
-              checked={raiseInvoice}
-              onChange={(e) => setRaiseInvoice(e.target.checked)}
-              className="h-3.5 w-3.5"
-            />
-            Raise a LAB invoice for ₹{total.toFixed(2)}
-          </label>
-          <button
-            type="submit"
-            disabled={submitting || !patientId || !orderedById || picked.length === 0}
-            className="btn btn-primary"
-          >
-            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-            {submitting ? "Registering…" : "Create Lab Requisition"}
-          </button>
+        <div className="space-y-2 border-t border-line pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="flex items-center gap-2 text-xs text-navy">
+              <input
+                type="checkbox"
+                checked={raiseInvoice}
+                onChange={(e) => setRaiseInvoice(e.target.checked)}
+                disabled={total <= 0}
+                className="h-3.5 w-3.5"
+              />
+              {total > 0
+                ? `Raise a LAB invoice for ₹${total.toFixed(2)}`
+                : "No chargeable tests — no LAB invoice will be raised"}
+            </label>
+            <button
+              type="submit"
+              disabled={submitting || !patientId || !orderedById || picked.length === 0}
+              className="btn btn-primary"
+            >
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+              {submitting ? "Registering…" : "Create Lab Requisition"}
+            </button>
+          </div>
+
+          {raiseInvoice && unpricedCount > 0 ? (
+            <div className="rounded-md border border-warning/40 bg-warning-bg/60 px-3 py-2 text-[11px] text-navy">
+              <p className="flex items-start gap-1.5">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />
+                <span>
+                  {unpricedCount} selected test{unpricedCount === 1 ? " has" : "s have"} no
+                  configured tariff. Set the price in the Lab price list before billing, or confirm
+                  that they are intentionally free.
+                </span>
+              </p>
+              <label className="mt-1.5 flex items-center gap-2 pl-5 text-[11px]">
+                <input
+                  type="checkbox"
+                  checked={zeroPriceAcknowledged}
+                  onChange={(e) => setZeroPriceAcknowledged(e.target.checked)}
+                  className="h-3.5 w-3.5"
+                />
+                I confirm these tests are intentionally billed at ₹0.00
+              </label>
+            </div>
+          ) : null}
         </div>
 
         {error ? <p className="text-xs text-danger">{error}</p> : null}

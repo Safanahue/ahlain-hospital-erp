@@ -72,6 +72,9 @@ export const createRefRangeSchema = z
     notes: z.string().trim().optional().nullable(),
     category: z.string().trim().max(60).optional().nullable(),
     sortOrder: z.coerce.number().int().min(0).max(999).optional(),
+    // Test tariff in rupees. Applied only when explicitly supplied; omitted
+    // means "leave the catalogue price untouched".
+    priceRupees: z.coerce.number().min(0, "Tariff cannot be negative").optional().nullable(),
     // Registers a new LAB service so a custom test can be ordered from the lab.
     createService: z.boolean().optional(),
   })
@@ -102,6 +105,7 @@ export const updateRefRangeSchema = z
     notes: z.string().trim().optional().nullable(),
     category: z.string().trim().max(60).optional().nullable(),
     sortOrder: z.coerce.number().int().min(0).max(999).optional(),
+    priceRupees: z.coerce.number().min(0, "Tariff cannot be negative").optional().nullable(),
   })
   .refine(
     (data) => {
@@ -117,6 +121,38 @@ export const updateRefRangeSchema = z
   );
 
 export type UpdateRefRangeInput = z.infer<typeof updateRefRangeSchema>;
+
+/** One parameter row inside a multi-parameter save for a single test. */
+export const refRangeBatchRowSchema = z
+  .object({
+    parameterName: z.string().trim().min(1, "Parameter name is required"),
+    gender: z.enum(["Male", "Female", "Both"]).default("Both"),
+    ageGroup: z.string().trim().min(1, "Age group is required").default("Adult"),
+    minValue: z.coerce.number().optional().nullable(),
+    maxValue: z.coerce.number().optional().nullable(),
+    unit: z.string().trim().min(1, "Unit is required"),
+    displayRange: z.string().trim().optional().nullable(),
+    notes: z.string().trim().optional().nullable(),
+  })
+  .refine(
+    (row) => row.minValue == null || row.maxValue == null || row.minValue <= row.maxValue,
+    { message: "Minimum value cannot be greater than maximum value", path: ["minValue"] },
+  );
+
+/**
+ * Adds several parameter/range rows to one test in a single save so staff do
+ * not have to leave and reopen the editor for every parameter.
+ */
+export const createRefRangeBatchSchema = z.object({
+  serviceId: z.string().optional().nullable(),
+  testName: z.string().trim().min(1, "Test name is required"),
+  category: z.string().trim().max(60).optional().nullable(),
+  priceRupees: z.coerce.number().min(0, "Tariff cannot be negative").optional().nullable(),
+  createService: z.boolean().optional(),
+  rows: z.array(refRangeBatchRowSchema).min(1, "Add at least one parameter").max(60),
+});
+
+export type CreateRefRangeBatchInput = z.input<typeof createRefRangeBatchSchema>;
 
 export const refRangeQuerySchema = z.object({
   testName: z.string().optional(),

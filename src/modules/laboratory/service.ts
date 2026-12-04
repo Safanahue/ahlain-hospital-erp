@@ -11,11 +11,13 @@ import {
   updateLabOrderSchema,
   createRefRangeSchema,
   updateRefRangeSchema,
+  createRefRangeBatchSchema,
   labOrderListQuerySchema,
   type CreateLabOrderInput,
   type UpdateLabOrderInput,
   type CreateRefRangeInput,
   type UpdateRefRangeInput,
+  type CreateRefRangeBatchInput,
   type LabOrderListQuery,
 } from "./schemas";
 
@@ -422,6 +424,7 @@ async function resolveServiceForTest(
   tx: Prisma.TransactionClient,
   testName: string,
   createIfMissing: boolean,
+  pricePaise?: number | null,
 ): Promise<string | null> {
   const existing = await tx.serviceCatalog.findFirst({
     where: { name: testName, department: "LAB" },
@@ -440,7 +443,7 @@ async function resolveServiceForTest(
           name: testName,
           department: "LAB",
           category: "LABORATORY",
-          pricePaise: 0,
+          pricePaise: pricePaise ?? 0,
         },
       });
       return created.id;
@@ -448,6 +451,39 @@ async function resolveServiceForTest(
     attempt += 1;
   }
   return null;
+}
+
+/**
+ * Applies an explicitly supplied test tariff to the linked LAB service. The
+ * price is written only when the user provided a value and it differs, so
+ * editing a reference range never silently re-prices a test. Historical
+ * invoices keep their own stored line amounts.
+ */
+async function applyServicePrice(
+  tx: Prisma.TransactionClient,
+  serviceId: string | null,
+  priceRupees: number | null | undefined,
+  actor: User,
+): Promise<void> {
+  if (!serviceId || priceRupees == null) return;
+  const service = await tx.serviceCatalog.findUnique({ where: { id: serviceId } });
+  if (!service) return;
+  const pricePaise = Math.round(priceRupees * 100);
+  if (service.pricePaise === pricePaise) return;
+
+  await tx.serviceCatalog.update({ where: { id: serviceId }, data: { pricePaise } });
+  await writeAuditLog(tx, {
+    userId: actor.id,
+    action: "LAB_TEST_PRICE_UPDATED",
+    entity: "ServiceCatalog",
+    entityId: serviceId,
+    before: { code: service.code, name: service.name, pricePaise: service.pricePaise },
+    after: { code: service.code, name: service.name, pricePaise },
+  });
+}
+
+function normaliseKey(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
 export async function getReferenceRange(id: string) {
@@ -470,7 +506,13 @@ export async function createReferenceRange(rawInput: CreateRefRangeInput, actor:
   return prisma.$transaction(async (tx) => {
     const serviceId =
       input.serviceId ||
-      (await resolveServiceForTest(tx, input.testName, Boolean(input.createService)));
+      (await resolveServiceForTest(
+        tx,
+        input.testName,
+        Boolean(input.createService),
+        input.priceRupees != null ? Math.round(input.priceRupees * 100) : null,
+      ));
+    await applyServicePrice(tx, serviceId, input.priceRupees, actor);
 
     const range = await tx.labReferenceRange.create({
       data: {
@@ -528,6 +570,8 @@ export async function updateReferenceRange(id: string, rawInput: UpdateRefRangeI
       display = formatAutoDisplayRange(newMin, newMax, newUnit);
     }
 
+    await applyServicePrice(tx, before.serviceId, input.priceRupees, actor);
+
     const data: Prisma.LabReferenceRangeUpdateInput = {};
     if (input.parameterName !== undefined) data.parameterName = input.parameterName;
     if (input.gender !== undefined) data.gender = input.gender;
@@ -569,6 +613,110 @@ export async function updateReferenceRange(id: string, rawInput: UpdateRefRangeI
     });
 
     return updated;
+  });
+}
+
+/**
+ * Adds several parameters to one test in a single transaction. Existing rows
+ * are never modified or merged; only new intervals are created.
+ */
+export async function createReferenceRangeBatch(
+  rawInput: CreateRefRangeBatchInput,
+  actor: User,
+) {
+  await assertCanManageRefRanges(actor);
+  const input = createRefRangeBatchSchema.parse(rawInput);
+
+  return prisma.$transaction(async (tx) => {
+    const serviceId =
+      input.serviceId ||
+      (await resolveServiceForTest(
+        tx,
+        input.testName,
+        Boolean(input.createService),
+        input.priceRupees != null ? Math.round(input.priceRupees * 100) : null,
+      ));
+    await applyServicePrice(tx, serviceId, input.priceRupees, actor);
+
+    const existing = await tx.labReferenceRange.findMany({
+      where: { testName: input.testName },
+      select: { parameterName: true, gender: true, ageGroup: true },
+    });
+
+    const seen = new Set(
+      existing.map((row) =>
+        [normaliseKey(row.parameterName), row.gender, normaliseKey(row.ageGroup)].join("|"),
+      ),
+    );
+    const duplicates: string[] = [];
+    const pending = new Set<string>();
+    for (const row of input.rows) {
+      const key = [normaliseKey(row.parameterName), row.gender, normaliseKey(row.ageGroup)].join("|");
+      if (seen.has(key) || pending.has(key)) duplicates.push(row.parameterName);
+      pending.add(key);
+    }
+    if (duplicates.length > 0) {
+      throw new ApiError(
+        409,
+        `These parameters already exist for ${input.testName} with the same gender and age group: ${[
+          ...new Set(duplicates),
+        ].join(", ")}. Adjust the gender/age group instead of duplicating them.`,
+      );
+    }
+
+    const maxOrder = await tx.labReferenceRange.aggregate({
+      where: { testName: input.testName },
+      _max: { sortOrder: true },
+    });
+    let nextOrder = (maxOrder._max.sortOrder ?? -1) + 1;
+    const orderByName = new Map<string, number>();
+    for (const row of existing) {
+      const key = normaliseKey(row.parameterName);
+      if (!orderByName.has(key)) orderByName.set(key, nextOrder++);
+    }
+
+    const created: Array<{ id: string; parameterName: string }> = [];
+    for (const row of input.rows) {
+      const nameKey = normaliseKey(row.parameterName);
+      if (!orderByName.has(nameKey)) orderByName.set(nameKey, nextOrder++);
+
+      created.push(
+        await tx.labReferenceRange.create({
+          data: {
+            serviceId,
+            testName: input.testName,
+            parameterName: row.parameterName,
+            gender: row.gender,
+            ageGroup: row.ageGroup,
+            minValue: row.minValue != null ? row.minValue : null,
+            maxValue: row.maxValue != null ? row.maxValue : null,
+            unit: row.unit,
+            displayRange:
+              row.displayRange?.trim() ||
+              formatAutoDisplayRange(row.minValue, row.maxValue, row.unit),
+            category: input.category?.trim() || null,
+            sortOrder: orderByName.get(nameKey) ?? 0,
+            notes: row.notes?.trim() || null,
+          },
+        }),
+      );
+    }
+
+    await writeAuditLog(tx, {
+      userId: actor.id,
+      action: "LAB_REF_RANGE_BATCH_CREATED",
+      entity: "LabReferenceRange",
+      entityId: created[0]?.id ?? null,
+      before: null,
+      after: {
+        testName: input.testName,
+        parameterCount: created.length,
+        parameters: created.map((row) => row.parameterName),
+        serviceId,
+      },
+    });
+
+    return created;
   });
 }
 
