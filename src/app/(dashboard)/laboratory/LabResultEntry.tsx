@@ -216,7 +216,7 @@ export default function LabResultEntry({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!template) {
-      setError("Choose a report preset first");
+      setError("Choose a result template first");
       return;
     }
 
@@ -275,7 +275,7 @@ export default function LabResultEntry({
           reset();
           void openDialog();
         }}
-        title="Enter results from a saved report preset"
+        title="Enter results from a saved report template"
       >
         <FileCheck className="h-3.5 w-3.5" aria-hidden />
         Enter Results
@@ -304,7 +304,7 @@ export default function LabResultEntry({
 
             <form onSubmit={handleSubmit} className="space-y-4 px-5 py-4">
               <div>
-                <label className="field-label">Report preset</label>
+                <label className="field-label">Result template</label>
                 <select
                   className="input w-full"
                   value={templateId}
@@ -313,7 +313,7 @@ export default function LabResultEntry({
                     setValues({});
                   }}
                 >
-                  <option value="">Select a preset…</option>
+                  <option value="">Select a test template…</option>
                   {allTemplates.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.name} ({item.parameters.length} parameters)
@@ -327,8 +327,8 @@ export default function LabResultEntry({
                 ) : null}
                 {allTemplates.length === 0 ? (
                   <p className="mt-1 text-xs text-danger">
-                    No presets or configured parameters found. Create a preset under Laboratory →
-                    Report presets, or add ranges in the reference library.
+                    No template or saved parameters found. Add the test under Laboratory →
+                    Lab tests & normal ranges, or create a template under Result templates.
                   </p>
                 ) : null}
                 {libraryTemplate ? (

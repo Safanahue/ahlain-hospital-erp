@@ -130,7 +130,9 @@ export const refRangeBatchRowSchema = z
     ageGroup: z.string().trim().min(1, "Age group is required").default("Adult"),
     minValue: z.coerce.number().optional().nullable(),
     maxValue: z.coerce.number().optional().nullable(),
-    unit: z.string().trim().min(1, "Unit is required"),
+    // Unit is optional inside a bulk save: a text result such as "Negative"
+    // has no unit, and tests are often entered before units are known.
+    unit: z.string().trim().default(""),
     displayRange: z.string().trim().optional().nullable(),
     notes: z.string().trim().optional().nullable(),
   })

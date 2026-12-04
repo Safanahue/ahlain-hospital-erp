@@ -105,7 +105,7 @@ export const NAV_ITEMS: NavItem[] = [
     permission: "lab.access",
     children: [
       { label: "Lab Orders", href: "/laboratory", permission: "lab.access" },
-      { label: "Report Presets", href: "/laboratory/presets", permission: "lab.masters" },
+      { label: "Result Templates", href: "/laboratory/presets", permission: "lab.masters" },
     ],
   },
   {

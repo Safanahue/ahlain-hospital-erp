@@ -146,7 +146,7 @@ export default async function LaboratoryPage({
           <h1 className="text-xl font-bold text-navy">Laboratory Module</h1>
           <p className="page-note">
             {stats.total} accession{stats.total === 1 ? "" : "s"} on record · sample tracking,
-            preset-based results entry, printable reports and archived PDFs
+            template-based results entry, printable reports and archived PDFs
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -161,7 +161,7 @@ export default async function LaboratoryPage({
           ) : null}
           {canManagePresets ? (
             <Link href="/laboratory/presets" className="btn btn-secondary btn-sm">
-              Report presets &amp; ranges →
+              Lab tests &amp; ranges →
             </Link>
           ) : null}
           <Link

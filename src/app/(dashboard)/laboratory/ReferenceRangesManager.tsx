@@ -6,7 +6,6 @@ import {
   AlertCircle,
   AlertTriangle,
   Check,
-  Copy,
   FlaskConical,
   Pencil,
   Plus,
@@ -69,6 +68,170 @@ const AGE_GROUPS = [
   "Elderly (65+ yrs)",
 ];
 
+type Gender = "Male" | "Female" | "Both";
+
+type NewRowPayload = {
+  parameterName: string;
+  unit: string;
+  minValue: number | null;
+  maxValue: number | null;
+  displayRange: string | null;
+  gender: Gender;
+  ageGroup: string;
+};
+
+type TestEntry = {
+  name: string;
+  category: string;
+  priceRupees: number | null;
+  count: number;
+  parameters: string[];
+};
+
+type RangeEditor = {
+  id: string;
+  parameterName: string;
+  unit: string;
+  gender: Gender;
+  ageGroup: string;
+  min: string;
+  max: string;
+  displayRange: string;
+  notes: string;
+};
+
+function normalise(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function toInput(value: number | null): string {
+  return value == null ? "" : String(value);
+}
+
+function toNumberOrNull(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * Reads the normal range written after the unit:
+ * "13 - 17", "13-17", "< 200", "> 40", "Negative", "Non-reactive".
+ */
+function parseRangeSpec(spec: string): {
+  minValue: number | null;
+  maxValue: number | null;
+  displayRange: string | null;
+  error: string | null;
+} {
+  const text = spec.trim().replace(/[–—]/g, "-");
+  if (!text) return { minValue: null, maxValue: null, displayRange: null, error: null };
+
+  let match = text.match(/^<=?\s*(-?\d+(?:\.\d+)?)$/);
+  if (match) {
+    return { minValue: null, maxValue: Number(match[1]), displayRange: null, error: null };
+  }
+  match = text.match(/^>=?\s*(-?\d+(?:\.\d+)?)$/);
+  if (match) {
+    return { minValue: Number(match[1]), maxValue: null, displayRange: null, error: null };
+  }
+  match = text.match(/^(-?\d+(?:\.\d+)?)\s*(?:-|to)\s*(-?\d+(?:\.\d+)?)$/i);
+  if (match) {
+    const minValue = Number(match[1]);
+    const maxValue = Number(match[2]);
+    if (minValue > maxValue) {
+      return {
+        minValue: null,
+        maxValue: null,
+        displayRange: null,
+        error: "minimum is bigger than maximum",
+      };
+    }
+    return { minValue, maxValue, displayRange: null, error: null };
+  }
+  if (/^-?\d+(\.\d+)?$/.test(text)) {
+    return {
+      minValue: null,
+      maxValue: null,
+      displayRange: null,
+      error: "write a range like 13 - 17, < 200 or > 40",
+    };
+  }
+  // Free text such as "Negative" — shown as written on the report.
+  return { minValue: null, maxValue: null, displayRange: text, error: null };
+}
+
+type RowDraft = {
+  key: string;
+  name: string;
+  unit: string;
+  range: string;
+  gender: Gender;
+  ageGroup: string;
+};
+
+const COMMON_PARAMETER_NAMES = [
+  "Haemoglobin (Hb)",
+  "Total WBC Count",
+  "Total RBC Count",
+  "Platelet Count",
+  "PCV / Haematocrit",
+  "MCV",
+  "MCH",
+  "MCHC",
+  "RDW",
+  "Neutrophils",
+  "Lymphocytes",
+  "Monocytes",
+  "Eosinophils",
+  "Basophils",
+  "ESR",
+  "Blood Sugar (Fasting)",
+  "Blood Sugar (PPBS)",
+  "Blood Sugar (Random)",
+  "Blood Urea",
+  "Serum Creatinine",
+  "Uric Acid",
+  "Serum Sodium",
+  "Serum Potassium",
+  "Bilirubin (Total)",
+  "Bilirubin (Direct)",
+  "SGPT (ALT)",
+  "SGOT (AST)",
+  "Alkaline Phosphatase",
+  "Total Protein",
+  "Albumin",
+  "Total Cholesterol",
+  "Triglycerides",
+  "HDL Cholesterol",
+  "LDL Cholesterol",
+  "VLDL Cholesterol",
+  "TSH",
+  "T3",
+  "T4",
+  "Urine Colour",
+  "Urine Appearance",
+  "Urine pH",
+  "Urine Protein",
+  "Urine Sugar",
+  "Pus Cells",
+  "Epithelial Cells",
+];
+
+const COMMON_RANGE_HINTS = [
+  "13 - 17",
+  "12 - 15",
+  "4000 - 11000",
+  "1.5 - 4.5",
+  "70 - 110",
+  "< 200",
+  "> 40",
+  "Negative",
+  "Non-reactive",
+  "Absent",
+];
+
 const COMMON_UNITS = [
   "g/dL",
   "mg/dL",
@@ -89,127 +252,434 @@ const COMMON_UNITS = [
   "mm/hr",
 ];
 
-type Gender = "Male" | "Female" | "Both";
+let rowSeed = 0;
 
-type Editor = {
-  id: string | null;
-  testName: string;
-  category: string;
-  isNewTest: boolean;
-  parameterName: string;
-  gender: Gender;
-  ageGroup: string;
-  min: string;
-  max: string;
+function emptyRow(): RowDraft {
+  rowSeed += 1;
+  return { key: `draft-${rowSeed}`, name: "", unit: "", range: "", gender: "Both", ageGroup: "Adult" };
+}
+
+function rangeLabel(row: {
+  minValue: number | null;
+  maxValue: number | null;
+  displayRange: string | null;
   unit: string;
-  displayRange: string;
-  /** True once the user types a custom display, so value edits stop overwriting it. */
-  displayTouched: boolean;
-  /** Test tariff in rupees, prefilled from the catalogue. */
-  price: string;
-  /** True once the tariff is edited, so untouched prices are never re-sent. */
-  priceTouched: boolean;
-  notes: string;
-};
-
-type BatchRow = {
-  key: string;
-  parameterName: string;
-  gender: Gender;
-  ageGroup: string;
-  min: string;
-  max: string;
-  unit: string;
-  displayRange: string;
-  notes: string;
-};
-
-type Batch = {
-  testName: string;
-  category: string;
-  price: string;
-  rows: BatchRow[];
-};
-
-function toNumberOrNull(value: string): number | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : null;
+}): string {
+  return (
+    row.displayRange?.trim() ||
+    buildDisplayRange(row.minValue, row.maxValue, row.unit) ||
+    "—"
+  );
 }
 
-function toInput(value: number | null): string {
-  return value == null ? "" : String(value);
-}
+/** Test details plus one row of input boxes for every parameter. */
+function BulkParametersForm({
+  mode,
+  initialName,
+  initialCategory,
+  initialPrice,
+  knownTests,
+  existingRows,
+  saving,
+  error,
+  onCancel,
+  onSubmit,
+}: {
+  mode: "new" | "add";
+  initialName: string;
+  initialCategory: string;
+  initialPrice: string;
+  knownTests: TestEntry[];
+  existingRows: LabRefRangeItem[];
+  saving: boolean;
+  error: string | null;
+  onCancel: () => void;
+  onSubmit: (payload: {
+    testName: string;
+    category: string;
+    priceRupees: number | null;
+    createService: boolean;
+    rows: NewRowPayload[];
+  }) => void;
+}) {
+  const [testName, setTestName] = useState(initialName);
+  const [category, setCategory] = useState(initialCategory);
+  const [price, setPrice] = useState(initialPrice);
+  const [rows, setRows] = useState<RowDraft[]>(() =>
+    Array.from({ length: mode === "new" ? 3 : 1 }, emptyRow),
+  );
+  const [formError, setFormError] = useState<string | null>(null);
 
-function normalise(value: string): string {
-  return value.trim().toLowerCase().replace(/\s+/g, " ");
-}
+  const parameterNames = useMemo(() => {
+    const saved = existingRows.map((row) => row.parameterName);
+    return [...new Set([...COMMON_PARAMETER_NAMES, ...saved])].sort((a, b) => a.localeCompare(b));
+  }, [existingRows]);
 
-function blankEditor(testName: string, category: string, price = ""): Editor {
-  return {
-    id: null,
-    testName,
-    category,
-    isNewTest: false,
-    parameterName: "",
-    gender: "Both",
-    ageGroup: "Adult",
-    min: "",
-    max: "",
-    unit: "",
-    displayRange: "",
-    displayTouched: false,
-    price,
-    priceTouched: false,
-    notes: "",
-  };
-}
+  const matchingTest = useMemo(() => {
+    const key = normalise(testName);
+    if (!key) return null;
+    return knownTests.find((test) => normalise(test.name) === key) ?? null;
+  }, [knownTests, testName]);
 
-function firstSavedEditor(ranges: LabRefRangeItem[]): Editor | null {
-  const first = [...ranges].sort(
-    (a, b) =>
-      a.testName.localeCompare(b.testName) ||
-      (a.sortOrder ?? 0) - (b.sortOrder ?? 0) ||
-      a.parameterName.localeCompare(b.parameterName),
-  )[0];
-  return first ? editorFromRange(first) : null;
-}
+  const duplicateKeys = useMemo(() => {
+    const key = normalise(testName);
+    const set = new Set<string>();
+    for (const row of existingRows) {
+      if (normalise(row.testName) !== key) continue;
+      set.add([normalise(row.parameterName), row.gender, normalise(row.ageGroup)].join("|"));
+    }
+    return set;
+  }, [existingRows, testName]);
 
-function editorFromRange(range: LabRefRangeItem, options?: { asCopy?: boolean }): Editor {
-  return {
-    id: options?.asCopy ? null : range.id,
-    testName: range.testName,
-    category: range.category ?? "",
-    isNewTest: false,
-    parameterName: range.parameterName,
-    gender: (range.gender as Gender) ?? "Both",
-    ageGroup: range.ageGroup,
-    min: toInput(range.minValue),
-    max: toInput(range.maxValue),
-    unit: range.unit,
-    displayRange: range.displayRange ?? "",
-    displayTouched: false,
-    price: "",
-    priceTouched: false,
-    notes: range.notes ?? "",
-  };
-}
+  const evaluated = useMemo(() => {
+    const seen = new Set<string>();
+    return rows.map((row) => {
+      const parsed = parseRangeSpec(row.range);
+      const key = [normalise(row.name), row.gender, normalise(row.ageGroup)].join("|");
+      const duplicate = Boolean(row.name.trim()) && (duplicateKeys.has(key) || seen.has(key));
+      seen.add(key);
+      const filled = Boolean(row.name.trim() || row.unit.trim() || row.range.trim());
+      return { row, parsed, duplicate, filled };
+    });
+  }, [rows, duplicateKeys]);
 
-let batchKeySeed = 0;
-function emptyBatchRow(): BatchRow {
-  batchKeySeed += 1;
-  return {
-    key: `batch-${batchKeySeed}`,
-    parameterName: "",
-    gender: "Both",
-    ageGroup: "Adult",
-    min: "",
-    max: "",
-    unit: "",
-    displayRange: "",
-    notes: "",
-  };
+  const filledRows = evaluated.filter((item) => item.filled);
+  const readyRows = filledRows.filter(
+    (item) => item.row.name.trim() && !item.parsed.error && !item.duplicate,
+  );
+
+  const priceNumber = toNumberOrNull(price);
+  const needsPrice = mode === "new" && !matchingTest;
+  const priceMissing = needsPrice && (price.trim() === "" || priceNumber == null);
+  const canSave =
+    testName.trim().length > 0 &&
+    filledRows.length > 0 &&
+    readyRows.length === filledRows.length &&
+    !priceMissing &&
+    !saving;
+
+  function updateRow(key: string, patch: Partial<RowDraft>) {
+    setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  }
+
+  function addRows(count: number) {
+    setRows((current) => [...current, ...Array.from({ length: count }, emptyRow)]);
+  }
+
+  function removeRow(key: string) {
+    setRows((current) =>
+      current.length <= 1
+        ? current.map((row) => (row.key === key ? emptyRow() : row))
+        : current.filter((row) => row.key !== key),
+    );
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError(null);
+    if (!testName.trim()) {
+      setFormError("Enter the test name.");
+      return;
+    }
+    if (filledRows.length === 0) {
+      setFormError("Add at least one parameter.");
+      return;
+    }
+    for (const [index, item] of filledRows.entries()) {
+      if (!item.row.name.trim()) {
+        setFormError(`Parameter ${index + 1}: choose or type the parameter name.`);
+        return;
+      }
+      if (item.parsed.error) {
+        setFormError(`Parameter ${index + 1} (${item.row.name}): ${item.parsed.error}`);
+        return;
+      }
+      if (item.duplicate) {
+        setFormError(
+          `Parameter ${index + 1} (${item.row.name}) is already saved for this test with the same gender and age group.`,
+        );
+        return;
+      }
+    }
+    if (priceMissing) {
+      setFormError("Enter the price (₹) for the new test.");
+      return;
+    }
+    onSubmit({
+      testName: testName.trim(),
+      category: category.trim(),
+      priceRupees: priceNumber,
+      createService: needsPrice,
+      rows: filledRows.map((item) => ({
+        parameterName: item.row.name.trim(),
+        unit: item.row.unit.trim(),
+        minValue: item.parsed.minValue,
+        maxValue: item.parsed.maxValue,
+        displayRange: item.parsed.displayRange,
+        gender: item.row.gender,
+        ageGroup: item.row.ageGroup,
+      })),
+    });
+  }
+
+  return (
+    <form onSubmit={submit} className="border-b border-line bg-page/60 px-5 py-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold text-navy">
+            {mode === "new" ? "New test" : "Add parameters"}
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            Fill one box per value — no typing needed. Press “Add parameter” for the next one and
+            everything is saved together.
+          </p>
+        </div>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={onCancel}>
+          Close
+        </button>
+      </div>
+
+      <div className="mt-3 grid gap-3 md:grid-cols-12">
+        <div className="md:col-span-5">
+          <label htmlFor="bulk-test-name" className="field-label text-xs">
+            Test name *
+          </label>
+          <input
+            id="bulk-test-name"
+            list="lab-test-options"
+            className="input w-full"
+            value={testName}
+            onChange={(e) => setTestName(e.target.value)}
+            placeholder="e.g. LIVER FUNCTION TEST"
+            required
+          />
+          {matchingTest ? (
+            <p className="mt-1 text-[11px] text-warning">
+              “{matchingTest.name}” already exists — these parameters will be added to it.
+            </p>
+          ) : mode === "new" ? (
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              A new lab test will be created in the price list with this name.
+            </p>
+          ) : null}
+        </div>
+
+        <div className="md:col-span-4">
+          <label htmlFor="bulk-category" className="field-label text-xs">
+            Category
+          </label>
+          <select
+            id="bulk-category"
+            className="input w-full"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+          >
+            <option value="">Uncategorised</option>
+            {CATEGORY_OPTIONS.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="md:col-span-3">
+          <label htmlFor="bulk-price" className="field-label text-xs">
+            Price (₹) {needsPrice ? <span className="text-danger">*</span> : null}
+          </label>
+          <input
+            id="bulk-price"
+            type="number"
+            min="0"
+            step="0.01"
+            className="input w-full"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            placeholder="e.g. 350"
+          />
+          {needsPrice ? (
+            <p className="mt-1 text-[11px] text-muted-foreground">Required for a new test.</p>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          Parameters ({filledRows.length})
+        </p>
+        <div className="flex gap-2">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => addRows(1)}>
+            <Plus className="h-3.5 w-3.5" aria-hidden />
+            Add parameter
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => addRows(5)}>
+            Add 5 rows
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-2 hidden gap-2 px-2 text-[10px] uppercase tracking-wide text-muted-foreground md:grid md:grid-cols-12">
+        <span className="md:col-span-3">Parameter</span>
+        <span className="md:col-span-2">Unit</span>
+        <span className="md:col-span-2">Normal range</span>
+        <span className="md:col-span-2">Gender</span>
+        <span className="md:col-span-2">Age group</span>
+        <span className="md:col-span-1" />
+      </div>
+
+      <div className="mt-1 space-y-2">
+        {evaluated.map((item, index) => {
+          const preview =
+            buildDisplayRange(item.parsed.minValue, item.parsed.maxValue, item.row.unit) ??
+            item.parsed.displayRange;
+          return (
+            <div
+              key={item.row.key}
+              className="grid items-start gap-1.5 rounded-md border border-line bg-white p-2 md:grid-cols-12"
+            >
+              <div className="md:col-span-3">
+                <label className="text-[10px] text-muted-foreground md:hidden">
+                  Parameter {index + 1}
+                </label>
+                <input
+                  list="lab-parameter-options"
+                  className="input h-8 w-full text-xs"
+                  value={item.row.name}
+                  onChange={(e) => updateRow(item.row.key, { name: e.target.value })}
+                  placeholder="Choose or type e.g. Haemoglobin (Hb)"
+                  aria-label={`Parameter ${index + 1} name`}
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="text-[10px] text-muted-foreground md:hidden">Unit</label>
+                <input
+                  list="lab-unit-options"
+                  className="input h-8 w-full text-xs"
+                  value={item.row.unit}
+                  onChange={(e) => updateRow(item.row.key, { unit: e.target.value })}
+                  placeholder="g/dL"
+                  aria-label={`Parameter ${index + 1} unit`}
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="text-[10px] text-muted-foreground md:hidden">Normal range</label>
+                <input
+                  list="lab-range-options"
+                  className="input h-8 w-full text-xs"
+                  value={item.row.range}
+                  onChange={(e) => updateRow(item.row.key, { range: e.target.value })}
+                  placeholder="13 - 17 or < 200"
+                  aria-label={`Parameter ${index + 1} normal range`}
+                />
+                {item.parsed.error ? (
+                  <span className="text-[10px] text-danger">{item.parsed.error}</span>
+                ) : item.duplicate ? (
+                  <span className="text-[10px] text-warning">already saved for this test</span>
+                ) : preview ? (
+                  <span className="text-[10px] text-success">→ {preview}</span>
+                ) : null}
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="text-[10px] text-muted-foreground md:hidden">Gender</label>
+                <select
+                  className="input h-8 w-full text-xs"
+                  value={item.row.gender}
+                  onChange={(e) => updateRow(item.row.key, { gender: e.target.value as Gender })}
+                  aria-label={`Parameter ${index + 1} gender`}
+                >
+                  <option value="Both">Both</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                </select>
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="text-[10px] text-muted-foreground md:hidden">Age group</label>
+                <select
+                  className="input h-8 w-full text-xs"
+                  value={item.row.ageGroup}
+                  onChange={(e) => updateRow(item.row.key, { ageGroup: e.target.value })}
+                  aria-label={`Parameter ${index + 1} age group`}
+                >
+                  {AGE_GROUPS.map((ageGroup) => (
+                    <option key={ageGroup} value={ageGroup}>
+                      {ageGroup}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="md:col-span-1">
+                <span className="hidden text-[10px] text-transparent md:block">.</span>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm w-full"
+                  onClick={() => removeRow(item.row.key)}
+                  aria-label={`Remove parameter ${index + 1}`}
+                  title="Remove this row"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {formError || error ? (
+        <p className="mt-3 flex items-center gap-2 rounded-lg border border-danger/30 bg-danger-bg p-2 text-xs text-danger">
+          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
+          {formError ?? error}
+        </p>
+      ) : null}
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+        <p className="text-xs text-muted-foreground">
+          {readyRows.length} parameter{readyRows.length === 1 ? "" : "s"} ready
+          {filledRows.length > readyRows.length
+            ? ` · ${filledRows.length - readyRows.length} need fixing`
+            : ""}
+        </p>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={onCancel}
+            disabled={saving}
+          >
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary btn-sm" disabled={!canSave}>
+            <Check className="h-3.5 w-3.5" aria-hidden />
+            {saving
+              ? "Saving…"
+              : mode === "new" && !matchingTest
+                ? `Create test with ${readyRows.length} parameter${readyRows.length === 1 ? "" : "s"}`
+                : `Save ${readyRows.length} parameter${readyRows.length === 1 ? "" : "s"}`}
+          </button>
+        </div>
+      </div>
+
+      <datalist id="lab-parameter-options">
+        {parameterNames.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
+      <datalist id="lab-unit-options">
+        {COMMON_UNITS.map((unit) => (
+          <option key={unit} value={unit} />
+        ))}
+      </datalist>
+      <datalist id="lab-range-options">
+        {COMMON_RANGE_HINTS.map((hint) => (
+          <option key={hint} value={hint} />
+        ))}
+      </datalist>
+    </form>
+  );
 }
 
 export default function ReferenceRangesManager({
@@ -227,26 +697,31 @@ export default function ReferenceRangesManager({
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [selectedTest, setSelectedTest] = useState(
-    () => firstSavedEditor(initialRanges)?.testName ?? services[0]?.name ?? "",
+    () => initialRanges[0]?.testName ?? services[0]?.name ?? "",
   );
 
-  const [editorDraft, setEditor] = useState<Editor | null>(null);
-  const [batch, setBatch] = useState<Batch | null>(null);
+  const [newTestOpen, setNewTestOpen] = useState(false);
+  const [bulkFor, setBulkFor] = useState<string | null>(null);
+  const [editor, setEditor] = useState<RangeEditor | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
-  /** Every test known to the library (from saved ranges) plus lab services. */
-  const tests = useMemo(() => {
-    const map = new Map<
-      string,
-      { name: string; category: string; count: number; parameters: string[] }
-    >();
-
+  /** Every lab test: the price list first, then any test that only has ranges. */
+  const tests = useMemo<TestEntry[]>(() => {
+    const map = new Map<string, TestEntry>();
+    // The clinical category (Haematology, Biochemistry…) comes from the saved
+    // ranges; the service catalogue only carries the department, so it is used
+    // for the price and never overwrites a clinical category.
     for (const range of ranges) {
-      const entry =
-        map.get(range.testName) ??
-        { name: range.testName, category: range.category ?? "", count: 0, parameters: [] };
+      const entry = map.get(range.testName) ?? {
+        name: range.testName,
+        category: "",
+        priceRupees: null,
+        count: 0,
+        parameters: [],
+      };
       entry.count += 1;
       if (!entry.category && range.category) entry.category = range.category;
       if (!entry.parameters.includes(range.parameterName)) {
@@ -254,13 +729,18 @@ export default function ReferenceRangesManager({
       }
       map.set(range.testName, entry);
     }
-
     for (const service of services) {
-      if (!map.has(service.name)) {
-        map.set(service.name, { name: service.name, category: "", count: 0, parameters: [] });
-      }
+      const entry = map.get(service.name) ?? {
+        name: service.name,
+        category: "",
+        priceRupees: null,
+        count: 0,
+        parameters: [],
+      };
+      entry.priceRupees =
+        service.pricePaise == null ? null : Math.round(service.pricePaise) / 100;
+      map.set(service.name, entry);
     }
-
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [ranges, services]);
 
@@ -271,30 +751,23 @@ export default function ReferenceRangesManager({
     return [...known, ...extra];
   }, [tests]);
 
-  /** Every parameter name already in the library, for reuse when adding a row. */
-  const libraryParameterNames = useMemo(
-    () => [...new Set(ranges.map((range) => range.parameterName))].sort((a, b) => a.localeCompare(b)),
-    [ranges],
-  );
-
   const filteredTests = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = normalise(query);
     return tests.filter((test) => {
       if (categoryFilter && test.category !== categoryFilter) return false;
       if (!q) return true;
       return (
-        test.name.toLowerCase().includes(q) ||
-        test.parameters.some((parameter) => parameter.toLowerCase().includes(q))
+        normalise(test.name).includes(q) ||
+        test.parameters.some((parameter) => normalise(parameter).includes(q))
       );
     });
   }, [tests, query, categoryFilter]);
 
-  const activeTest = useMemo(() => {
-    if (filteredTests.some((test) => test.name === selectedTest)) {
-      return filteredTests.find((test) => test.name === selectedTest)!;
-    }
-    return filteredTests[0] ?? null;
-  }, [filteredTests, selectedTest]);
+  const activeTest = useMemo(
+    () =>
+      filteredTests.find((test) => test.name === selectedTest) ?? filteredTests[0] ?? null,
+    [filteredTests, selectedTest],
+  );
 
   const testRanges = useMemo(() => {
     if (!activeTest) return [];
@@ -304,224 +777,163 @@ export default function ReferenceRangesManager({
         (a, b) =>
           (a.sortOrder ?? 0) - (b.sortOrder ?? 0) ||
           a.parameterName.localeCompare(b.parameterName) ||
-          a.ageGroup.localeCompare(b.ageGroup) ||
-          a.gender.localeCompare(b.gender),
+          a.gender.localeCompare(b.gender) ||
+          a.ageGroup.localeCompare(b.ageGroup),
       );
   }, [ranges, activeTest]);
 
-  /** The saved tariff of a test, taken from the existing LAB service catalogue. */
-  function priceForTest(testName: string): number | null {
-    const service = services.find(
-      (item) => item.name.trim().toLowerCase() === testName.trim().toLowerCase(),
-    );
-    if (!service) return null;
-    return Math.round(service.pricePaise ?? 0) / 100;
-  }
+  const totalTests = tests.filter((test) => test.count > 0).length;
+  const totalParameters = new Set(ranges.map((range) => `${range.testName}::${range.parameterName}`))
+    .size;
 
-  function serviceForTest(testName: string): LabServiceOption | undefined {
-    return services.find(
-      (item) => item.name.trim().toLowerCase() === testName.trim().toLowerCase(),
-    );
-  }
-
-  /**
-   * The form always reflects the visible test. When the user has not started
-   * editing that test, its first saved interval is loaded automatically.
-   */
-  const editor: Editor | null = useMemo(() => {
-    if (!activeTest) return editorDraft;
-    if (editorDraft && (editorDraft.isNewTest || editorDraft.testName === activeTest.name)) {
-      return editorDraft;
-    }
-    const first = testRanges[0];
-    return first ? editorFromRange(first) : blankEditor(activeTest.name, activeTest.category);
-  }, [activeTest, testRanges, editorDraft]);
-
-  const autoDisplay = editor
-    ? buildDisplayRange(toNumberOrNull(editor.min), toNumberOrNull(editor.max), editor.unit)
-    : null;
-
-  const editorPriceValue = editor
-    ? editor.price !== ""
-      ? editor.price
-      : (() => {
-          const price = priceForTest(editor.testName);
-          return price == null ? "" : String(price);
-        })()
-    : "";
-
-  /** Selecting a test loads its saved ranges into the form (no blank re-entry). */
-  function selectTest(testName: string) {
-    setSelectedTest(testName);
+  function resetPanels() {
     setError(null);
-    setBatch(null);
-    const first = ranges
-      .filter((range) => range.testName === testName)
-      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))[0];
-    const testCategory = ranges.find((range) => range.testName === testName)?.category ?? "";
-    setEditor(first ? editorFromRange(first) : blankEditor(testName, testCategory));
-  }
-
-  /** Starts a new interval for the visible test, keeping its test/unit context. */
-  function startAddForActiveTest() {
-    setError(null);
-    if (!activeTest) return;
-    const base = testRanges[0];
-    setSelectedTest(activeTest.name);
-    setBatch(null);
-    setEditor(
-      base
-        ? {
-            ...blankEditor(activeTest.name, base.category ?? activeTest.category),
-            unit: base.unit,
-            gender: base.gender as Gender,
-            ageGroup: base.ageGroup,
-          }
-        : blankEditor(activeTest.name, activeTest.category),
-    );
+    setNewTestOpen(false);
+    setBulkFor(null);
+    setEditor(null);
   }
 
   function startNewTest() {
+    resetPanels();
+    setNotice(null);
+    setNewTestOpen(true);
+  }
+
+  function startAddParameters(testName: string) {
+    resetPanels();
+    setNotice(null);
+    setSelectedTest(testName);
+    setBulkFor(testName);
+  }
+
+  async function saveRows({
+    testName,
+    category,
+    priceRupees,
+    createService,
+    rows,
+  }: {
+    testName: string;
+    category: string;
+    priceRupees: number | null;
+    createService: boolean;
+    rows: NewRowPayload[];
+  }) {
+    setLoading(true);
     setError(null);
-    setBatch(null);
+    try {
+      const res = await fetch("/api/laboratory/reference-ranges/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          testName,
+          category: category || null,
+          ...(priceRupees != null ? { priceRupees } : {}),
+          ...(createService ? { createService: true } : {}),
+          rows,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to save the parameters");
+
+      const saved = (data.ranges ?? []) as LabRefRangeItem[];
+      setRanges((current) => [...current, ...saved]);
+      setSelectedTest(testName);
+      resetPanels();
+      setNotice(
+        `Saved ${saved.length} parameter${saved.length === 1 ? "" : "s"} to ${testName}.`,
+      );
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save the parameters");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function savePrice(testName: string, priceRupees: number) {
+    const first = ranges.find((range) => range.testName === testName);
+    if (!first) {
+      setError("Add at least one parameter to this test before changing its price.");
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/laboratory/reference-ranges/${first.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ priceRupees }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to save the price");
+      setNotice(`Price of ${testName} saved as ₹${priceRupees}.`);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save the price");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function startEdit(range: LabRefRangeItem) {
+    setBulkFor(null);
+    setNewTestOpen(false);
+    setError(null);
     setEditor({
-      ...blankEditor("", categoryFilter || "Haematology"),
-      isNewTest: true,
+      id: range.id,
+      parameterName: range.parameterName,
+      unit: range.unit,
+      gender: (range.gender as Gender) ?? "Both",
+      ageGroup: range.ageGroup,
+      min: toInput(range.minValue),
+      max: toInput(range.maxValue),
+      displayRange: range.displayRange ?? "",
+      notes: range.notes ?? "",
     });
   }
 
-  /** Picking an existing parameter copies its saved range values into the form. */
-  function handleParameterChange(value: string) {
-    if (!editor) return;
-    const match = ranges.find(
-      (range) =>
-        range.testName === editor.testName &&
-        range.parameterName.toLowerCase() === value.trim().toLowerCase(),
-    );
-    if (match && !editor.id) {
-      setEditor({
-        ...editor,
-        parameterName: match.parameterName,
-        gender: match.gender as Gender,
-        ageGroup: match.ageGroup,
-        min: toInput(match.minValue),
-        max: toInput(match.maxValue),
-        unit: match.unit,
-        displayRange: match.displayRange ?? "",
-        displayTouched: false,
-        notes: match.notes ?? "",
-        category: match.category ?? editor.category,
-      });
-      return;
-    }
-    setEditor({ ...editor, parameterName: value });
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
+  async function saveEdit(e: React.FormEvent) {
     e.preventDefault();
     if (!editor) return;
-
-    const testName = editor.testName.trim();
-    const parameterName = editor.parameterName.trim();
-    const unit = editor.unit.trim();
-
-    if (!testName) {
-      setError("Test name is required");
-      return;
-    }
-    if (!parameterName) {
+    if (!editor.parameterName.trim()) {
       setError("Parameter name is required");
       return;
     }
-    if (!unit) {
-      setError("Unit is required");
-      return;
-    }
-
     const minValue = toNumberOrNull(editor.min);
     const maxValue = toNumberOrNull(editor.max);
     if (minValue != null && maxValue != null && minValue > maxValue) {
-      setError("Minimum value cannot exceed maximum value");
+      setError("Minimum value cannot be greater than maximum value");
       return;
     }
-
-    // A brand-new test must carry its tariff so tests never enter the catalogue at ₹0.
-    const priceText = editor.price !== "" ? editor.price : editorPriceValue;
-    const priceNumber = toNumberOrNull(priceText);
-    if (editor.isNewTest && (priceText.trim() === "" || priceNumber == null)) {
-      setError("Enter the test tariff (₹) before adding a new test");
-      return;
-    }
-
-    const sameTest = ranges.filter((range) => range.testName === testName);
-    const parameterOrder = [...new Set(sameTest.map((range) => range.parameterName))];
-    const sortOrder = parameterOrder.includes(parameterName)
-      ? parameterOrder.indexOf(parameterName)
-      : parameterOrder.length;
-
-    const body = {
-      testName,
-      parameterName,
-      gender: editor.gender,
-      ageGroup: editor.ageGroup.trim() || "Adult",
-      minValue,
-      maxValue,
-      unit,
-      displayRange: editor.displayRange.trim() || autoDisplay || null,
-      notes: editor.notes.trim() || null,
-      category: editor.category.trim() || null,
-      sortOrder,
-      ...(editor.isNewTest ? { createService: true } : {}),
-      // Only send a price the user explicitly set on a new test, so editing a
-      // range can never re-price an existing test by accident.
-      ...(editor.priceTouched || (editor.isNewTest && priceNumber != null)
-        ? { priceRupees: priceNumber }
-        : {}),
-    };
 
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(
-        editor.id
-          ? `/api/laboratory/reference-ranges/${editor.id}`
-          : "/api/laboratory/reference-ranges",
-        {
-          method: editor.id ? "PATCH" : "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(
-            editor.id
-              ? {
-                  parameterName: body.parameterName,
-                  gender: body.gender,
-                  ageGroup: body.ageGroup,
-                  minValue: body.minValue,
-                  maxValue: body.maxValue,
-                  unit: body.unit,
-                  displayRange: body.displayRange,
-                  notes: body.notes,
-                  category: body.category,
-                  sortOrder: body.sortOrder,
-                  ...(body.priceRupees !== undefined ? { priceRupees: body.priceRupees } : {}),
-                }
-              : body,
-          ),
-        },
-      );
+      const res = await fetch(`/api/laboratory/reference-ranges/${editor.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          parameterName: editor.parameterName.trim(),
+          gender: editor.gender,
+          ageGroup: editor.ageGroup.trim() || "Adult",
+          minValue,
+          maxValue,
+          ...(editor.unit.trim() ? { unit: editor.unit.trim() } : {}),
+          displayRange: editor.displayRange.trim() || null,
+          notes: editor.notes.trim() || null,
+        }),
+      });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Failed to save the reference range");
+      if (!res.ok) throw new Error(data.error || "Failed to save the parameter");
 
       const saved = data.range as LabRefRangeItem;
-      setRanges((current) =>
-        editor.id
-          ? current.map((range) => (range.id === saved.id ? saved : range))
-          : [...current, saved],
-      );
-      setSelectedTest(editor.testName);
-      setEditor(editorFromRange(saved));
+      setRanges((current) => current.map((range) => (range.id === saved.id ? saved : range)));
+      setEditor(null);
+      setNotice("Parameter updated.");
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save the reference range");
+      setError(err instanceof Error ? err.message : "Failed to save the parameter");
     } finally {
       setLoading(false);
     }
@@ -534,1031 +946,526 @@ export default function ReferenceRangesManager({
       const res = await fetch(`/api/laboratory/reference-ranges/${id}`, { method: "DELETE" });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Failed to delete the reference range");
+        throw new Error(data.error || "Failed to delete the parameter");
       }
       setRanges((current) => current.filter((range) => range.id !== id));
       setDeleteConfirmId(null);
       if (editor?.id === id) setEditor(null);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete the reference range");
+      setError(err instanceof Error ? err.message : "Failed to delete the parameter");
     } finally {
       setLoading(false);
     }
   }
-
-  function startBatch() {
-    setError(null);
-    setEditor(null);
-    const testName = activeTest?.name ?? "";
-    const category = activeTest?.category ?? categoryFilter;
-    const price = priceForTest(testName);
-    setBatch({
-      testName,
-      category,
-      price: price == null ? "" : String(price),
-      rows: [emptyBatchRow()],
-    });
-  }
-
-  function updateBatch(patch: Partial<Omit<Batch, "rows">>) {
-    setBatch((current) => (current ? { ...current, ...patch } : current));
-  }
-
-  function updateBatchRow(index: number, patch: Partial<BatchRow>) {
-    setBatch((current) =>
-      current
-        ? {
-            ...current,
-            rows: current.rows.map((row, i) => (i === index ? { ...row, ...patch } : row)),
-          }
-        : current,
-    );
-  }
-
-  /**
-   * Reuses an existing parameter: selecting a library parameter fills the row
-   * with its saved configuration where one exists for this test, otherwise the
-   * first matching library row. Ranges stay editable per test.
-   */
-  function applyExistingParameter(index: number, value: string) {
-    const current = batch;
-    if (!current) return;
-    const key = normalise(value);
-    const sameTest = ranges.filter(
-      (range) => range.testName === current.testName && normalise(range.parameterName) === key,
-    );
-    const elsewhere = ranges.filter((range) => normalise(range.parameterName) === key);
-    const match = sameTest[0] ?? elsewhere[0];
-    if (!match) {
-      updateBatchRow(index, { parameterName: value });
-      return;
-    }
-    updateBatchRow(index, {
-      parameterName: match.parameterName,
-      gender: match.gender as Gender,
-      ageGroup: match.ageGroup,
-      min: toInput(match.minValue),
-      max: toInput(match.maxValue),
-      unit: match.unit,
-      displayRange: match.displayRange ?? "",
-      notes: match.notes ?? "",
-    });
-  }
-
-  async function saveBatch(e: React.FormEvent) {
-    e.preventDefault();
-    if (!batch) return;
-
-    const testName = batch.testName.trim();
-    if (!testName) {
-      setError("Test name is required");
-      return;
-    }
-    if (batch.rows.length === 0) {
-      setError("Add at least one parameter");
-      return;
-    }
-
-    const seen = new Set(
-      ranges
-        .filter((range) => range.testName === testName)
-        .map((range) =>
-          [normalise(range.parameterName), range.gender, normalise(range.ageGroup)].join("|"),
-        ),
-    );
-
-    const rows: {
-      parameterName: string;
-      gender: Gender;
-      ageGroup: string;
-      minValue: number | null;
-      maxValue: number | null;
-      unit: string;
-      displayRange: string | null;
-      notes: string | null;
-    }[] = [];
-
-    for (const [index, row] of batch.rows.entries()) {
-      const parameterName = row.parameterName.trim();
-      const unit = row.unit.trim();
-      if (!parameterName) {
-        setError(`Parameter ${index + 1}: enter a parameter name`);
-        return;
-      }
-      if (!unit) {
-        setError(`Parameter ${index + 1}: enter a unit`);
-        return;
-      }
-      const minValue = toNumberOrNull(row.min);
-      const maxValue = toNumberOrNull(row.max);
-      if (minValue != null && maxValue != null && minValue > maxValue) {
-        setError(`Parameter ${index + 1}: minimum cannot exceed maximum`);
-        return;
-      }
-      const key = [normalise(parameterName), row.gender, normalise(row.ageGroup)].join("|");
-      if (seen.has(key)) {
-        setError(
-          `Parameter ${index + 1} (${parameterName}) already exists for ${testName} with the same gender and age group. Adjust the gender or age group instead.`,
-        );
-        return;
-      }
-      seen.add(key);
-
-      rows.push({
-        parameterName,
-        gender: row.gender,
-        ageGroup: row.ageGroup.trim() || "Adult",
-        minValue,
-        maxValue,
-        unit,
-        displayRange: row.displayRange.trim() || null,
-        notes: row.notes.trim() || null,
-      });
-    }
-
-    const existingService = serviceForTest(testName);
-    const priceNumber = toNumberOrNull(batch.price);
-    if (!existingService && (batch.price.trim() === "" || priceNumber == null)) {
-      setError("Enter the test tariff (₹) before adding a new test");
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/laboratory/reference-ranges/batch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          testName,
-          category: batch.category.trim() || null,
-          priceRupees: priceNumber,
-          ...(existingService ? {} : { createService: true }),
-          rows,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Failed to save the parameters");
-
-      const saved = (data.ranges ?? []) as LabRefRangeItem[];
-      setRanges((current) => [...current, ...saved]);
-      setSelectedTest(testName);
-      setBatch(null);
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save the parameters");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  const totalTests = tests.filter((test) => test.count > 0).length;
-  const totalParameters = new Set(ranges.map((range) => `${range.testName}::${range.parameterName}`))
-    .size;
 
   return (
     <section className="card overflow-hidden">
-      {/* Header */}
       <div className="card-header flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-2.5">
           <div className="rounded-lg bg-info-bg p-2 text-info">
             <SlidersHorizontal className="h-5 w-5" aria-hidden />
           </div>
           <div>
-            <h2 className="card-title">Lab Reference Range Library</h2>
+            <h2 className="card-title">Lab tests &amp; normal ranges</h2>
             <p className="card-subtitle">
               {totalTests} test{totalTests === 1 ? "" : "s"} · {totalParameters} parameter
-              {totalParameters === 1 ? "" : "s"} · {ranges.length} saved interval
+              {totalParameters === 1 ? "" : "s"} · {ranges.length} normal range
               {ranges.length === 1 ? "" : "s"}
             </p>
           </div>
         </div>
         {canManage ? (
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn btn-primary btn-sm" onClick={startNewTest}>
-              <Plus className="h-3.5 w-3.5" aria-hidden />
-              Add new test
-            </button>
-            {activeTest ? (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={startBatch}
-                title="Add several parameters to this test in one save"
-              >
-                <FlaskConical className="h-3.5 w-3.5" aria-hidden />
-                Add multiple parameters
-              </button>
-            ) : null}
-          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={startNewTest}
+            disabled={newTestOpen}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden />
+            New test
+          </button>
         ) : null}
       </div>
 
-      {/* Search + category + test selectors */}
-      <div className="flex flex-wrap items-end gap-3 border-b border-line px-5 py-4">
-        <div className="min-w-[220px] flex-1">
-          <label htmlFor="range-search" className="field-label text-xs">
-            Search tests or parameters
-          </label>
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <input
-              id="range-search"
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="e.g. Haemoglobin, Bilirubin, CBC"
-              className="input w-full pl-9"
-            />
-          </div>
-        </div>
+      {notice ? (
+        <p className="mx-5 mt-3 flex items-center gap-2 rounded-lg border border-success/30 bg-success-bg p-2 text-xs text-success">
+          <Check className="h-4 w-4 shrink-0" aria-hidden />
+          {notice}
+        </p>
+      ) : null}
 
-        <div>
-          <label htmlFor="range-category" className="field-label text-xs">
-            Category
-          </label>
-          <select
-            id="range-category"
-            value={categoryFilter}
-            onChange={(e) => {
-              setCategoryFilter(e.target.value);
-              setEditor(null);
-              setBatch(null);
-            }}
-            className="input"
-          >
-            <option value="">All categories</option>
-            {categories.map((category) => (
-              <option key={category} value={category}>
-                {category}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label htmlFor="range-test" className="field-label text-xs">
-            Test
-          </label>
-          <select
-            id="range-test"
-            value={activeTest?.name ?? ""}
-            onChange={(e) => selectTest(e.target.value)}
-            className="input min-w-[260px]"
-          >
-            {filteredTests.length === 0 ? (
-              <option value="">No matching tests</option>
-            ) : (
-              filteredTests.map((test) => (
-                <option key={test.name} value={test.name}>
-                  {test.name}
-                  {test.category ? ` — ${test.category}` : ""} ({test.count})
-                </option>
-              ))
-            )}
-          </select>
-        </div>
-      </div>
-
-      {error && !editor && !batch ? (
-        <p className="m-4 flex items-center gap-2 rounded-lg border border-danger/30 bg-danger-bg p-3 text-xs text-danger">
+      {error && !newTestOpen && !bulkFor ? (
+        <p className="mx-5 mt-3 flex items-center gap-2 rounded-lg border border-danger/30 bg-danger-bg p-2 text-xs text-danger">
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
           {error}
         </p>
       ) : null}
 
-      {/* Batch editor — several parameters for one test in a single save */}
-      {canManage && batch ? (
-        <form onSubmit={saveBatch} className="border-b border-line bg-page/60 px-5 py-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-navy">
-                Add multiple parameters to {batch.testName.trim() || "a test"}
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                Every row is saved against this one test — no need to reopen the editor for each
-                parameter.
-              </p>
+      {canManage && newTestOpen ? (
+        <BulkParametersForm
+          mode="new"
+          initialName=""
+          initialCategory={categoryFilter}
+          initialPrice=""
+          knownTests={tests}
+          existingRows={ranges}
+          saving={loading}
+          error={error}
+          onCancel={resetPanels}
+          onSubmit={saveRows}
+        />
+      ) : null}
+
+      {canManage && bulkFor ? (
+        <BulkParametersForm
+          mode="add"
+          initialName={bulkFor}
+          initialCategory={tests.find((test) => test.name === bulkFor)?.category ?? ""}
+          initialPrice=""
+          knownTests={tests}
+          existingRows={ranges}
+          saving={loading}
+          error={error}
+          onCancel={resetPanels}
+          onSubmit={saveRows}
+        />
+      ) : null}
+
+      {!newTestOpen && !bulkFor ? (
+        <div className="grid gap-0 border-t border-line lg:grid-cols-[300px_minmax(0,1fr)]">
+          {/* Test list */}
+          <div className="border-b border-line px-4 py-4 lg:border-b-0 lg:border-r">
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search test or parameter"
+                className="input w-full pl-9"
+                aria-label="Search tests or parameters"
+              />
             </div>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setBatch(null)}
+
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="input mt-2 w-full"
+              aria-label="Filter by category"
             >
-              Close
-            </button>
-          </div>
+              <option value="">All categories</option>
+              {categories.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
 
-          <div className="mt-3 grid gap-3 md:grid-cols-12">
-            <div className="md:col-span-4">
-              <label htmlFor="batch-test-name" className="field-label text-xs">
-                Test * <span className="text-danger">(all rows belong to this test)</span>
-              </label>
-              <input
-                id="batch-test-name"
-                list="library-test-options"
-                className="input w-full"
-                value={batch.testName}
-                onChange={(e) => updateBatch({ testName: e.target.value })}
-                placeholder="e.g. CBC / Haematology"
-                required
-              />
-            </div>
-            <div className="md:col-span-3">
-              <label htmlFor="batch-category" className="field-label text-xs">
-                Category
-              </label>
-              <select
-                id="batch-category"
-                className="input w-full"
-                value={batch.category}
-                onChange={(e) => updateBatch({ category: e.target.value })}
-              >
-                <option value="">Uncategorised</option>
-                {CATEGORY_OPTIONS.map((category) => (
-                  <option key={category} value={category}>
-                    {category}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="md:col-span-3">
-              <label htmlFor="batch-price" className="field-label text-xs">
-                Test tariff (₹){" "}
-                {serviceForTest(batch.testName) ? (
-                  <span className="font-normal text-muted-foreground">— updates catalogue</span>
-                ) : (
-                  <span className="text-danger">* required</span>
-                )}
-              </label>
-              <input
-                id="batch-price"
-                type="number"
-                min="0"
-                step="0.01"
-                className="input w-full"
-                value={batch.price}
-                onChange={(e) => updateBatch({ price: e.target.value })}
-                placeholder="e.g. 350"
-              />
-            </div>
-            <div className="flex items-end md:col-span-2">
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm w-full"
-                onClick={() =>
-                  setBatch((current) =>
-                    current ? { ...current, rows: [...current.rows, emptyBatchRow()] } : current,
-                  )
-                }
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden />
-                Add row
-              </button>
+            <div className="mt-3 max-h-[420px] overflow-y-auto rounded-md border border-line">
+              {filteredTests.length === 0 ? (
+                <p className="p-3 text-xs text-muted-foreground">No test matches this search.</p>
+              ) : (
+                filteredTests.map((test) => {
+                  const active = activeTest?.name === test.name;
+                  return (
+                    <button
+                      key={test.name}
+                      type="button"
+                      onClick={() => {
+                        setSelectedTest(test.name);
+                        setEditor(null);
+                        setError(null);
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 border-b border-line px-3 py-2 text-left text-xs last:border-b-0 ${
+                        active ? "bg-info-bg font-semibold text-medical" : "text-navy hover:bg-page"
+                      }`}
+                    >
+                      <span className="truncate">{test.name}</span>
+                      <span className="shrink-0 text-[10px] text-muted-foreground">
+                        {test.count > 0 ? `${test.count}` : "—"}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
             </div>
           </div>
 
-          <div className="mt-3 space-y-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Parameters ({batch.rows.length})
-            </p>
-            {batch.rows.map((row, index) => (
-              <div
-                key={row.key}
-                className="grid items-end gap-1.5 rounded-md bg-white p-2 md:grid-cols-12"
-              >
-                <div className="md:col-span-3">
-                  <label className="text-[10px] text-muted-foreground">
-                    Parameter * <span className="text-muted-foreground">(pick to reuse)</span>
-                  </label>
-                  <input
-                    list="library-parameter-options"
-                    className="input h-8 w-full text-xs"
-                    value={row.parameterName}
-                    onChange={(e) => applyExistingParameter(index, e.target.value)}
-                    placeholder="e.g. Haemoglobin (Hb)"
-                    required
-                  />
-                </div>
-                <div className="md:col-span-1">
-                  <label className="text-[10px] text-muted-foreground">Unit *</label>
-                  <input
-                    list="range-unit-options"
-                    className="input h-8 w-full text-xs"
-                    value={row.unit}
-                    onChange={(e) => updateBatchRow(index, { unit: e.target.value })}
-                    placeholder="g/dL"
-                    required
-                  />
-                </div>
-                <div className="md:col-span-1">
-                  <label className="text-[10px] text-muted-foreground">Gender</label>
-                  <select
-                    className="input h-8 w-full text-xs"
-                    value={row.gender}
-                    onChange={(e) =>
-                      updateBatchRow(index, { gender: e.target.value as Gender })
-                    }
-                  >
-                    <option value="Both">Both</option>
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                  </select>
-                </div>
-                <div className="md:col-span-2">
-                  <label className="text-[10px] text-muted-foreground">Age group</label>
-                  <input
-                    list="library-age-options"
-                    className="input h-8 w-full text-xs"
-                    value={row.ageGroup}
-                    onChange={(e) => updateBatchRow(index, { ageGroup: e.target.value })}
-                    placeholder="Adult"
-                  />
-                </div>
-                <div className="md:col-span-1">
-                  <label className="text-[10px] text-muted-foreground">Min</label>
-                  <input
-                    type="number"
-                    step="any"
-                    className="input h-8 w-full text-xs"
-                    value={row.min}
-                    onChange={(e) => updateBatchRow(index, { min: e.target.value })}
-                    placeholder="—"
-                  />
-                </div>
-                <div className="md:col-span-1">
-                  <label className="text-[10px] text-muted-foreground">Max</label>
-                  <input
-                    type="number"
-                    step="any"
-                    className="input h-8 w-full text-xs"
-                    value={row.max}
-                    onChange={(e) => updateBatchRow(index, { max: e.target.value })}
-                    placeholder="—"
-                  />
-                </div>
-                <div className="md:col-span-2">
-                  <label className="text-[10px] text-muted-foreground">Note</label>
-                  <input
-                    className="input h-8 w-full text-xs"
-                    value={row.notes}
-                    onChange={(e) => updateBatchRow(index, { notes: e.target.value })}
-                    placeholder="e.g. fasting"
-                  />
-                </div>
-                <div className="md:col-span-1">
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm w-full"
-                    disabled={batch.rows.length === 1}
-                    onClick={() =>
-                      setBatch((current) =>
-                        current
-                          ? {
-                              ...current,
-                              rows: current.rows.filter((_, i) => i !== index),
+          {/* Selected test */}
+          <div className="px-4 py-4">
+            {activeTest ? (
+              <>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-semibold text-navy">{activeTest.name}</h3>
+                    <p className="text-xs text-muted-foreground">
+                      {activeTest.category || "Uncategorised"} · {testRanges.length} normal range
+                      {testRanges.length === 1 ? "" : "s"}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canManage ? (
+                      <>
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const value = toNumberOrNull(
+                              (e.currentTarget.elements.namedItem("price") as HTMLInputElement).value,
+                            );
+                            if (value == null) {
+                              setError("Enter a price in rupees");
+                              return;
                             }
-                          : current,
-                      )
-                    }
-                    title="Remove row"
+                            void savePrice(activeTest.name, value);
+                          }}
+                          className="flex items-center gap-1.5"
+                        >
+                          <label
+                            htmlFor="test-price"
+                            className="text-[11px] text-muted-foreground"
+                          >
+                            Price ₹
+                          </label>
+                          <input
+                            key={`price-${activeTest.name}-${activeTest.priceRupees ?? ""}`}
+                            id="test-price"
+                            name="price"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            defaultValue={
+                              activeTest.priceRupees == null ? "" : String(activeTest.priceRupees)
+                            }
+                            className="input h-8 w-24 text-xs"
+                            disabled={testRanges.length === 0}
+                          />
+                          <button
+                            type="submit"
+                            className="btn btn-secondary btn-sm"
+                            disabled={loading || testRanges.length === 0}
+                            title={
+                              testRanges.length === 0
+                                ? "Add parameters before setting a price"
+                                : "Save this test's price"
+                            }
+                          >
+                            Save
+                          </button>
+                        </form>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => startAddParameters(activeTest.name)}
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden />
+                          Add parameters
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+
+                {editor ? (
+                  <form
+                    onSubmit={saveEdit}
+                    className="mt-3 rounded-lg border border-line bg-page/60 p-3"
                   >
-                    <X className="h-3.5 w-3.5" aria-hidden />
-                  </button>
-                </div>
-                <div className="md:col-span-12">
-                  <label className="text-[10px] text-muted-foreground">
-                    Display override (optional, e.g. &ldquo;Negative&rdquo;) — the auto value is
-                    used when left blank
-                  </label>
-                  <input
-                    className="input h-8 w-full text-xs"
-                    value={row.displayRange}
-                    onChange={(e) => updateBatchRow(index, { displayRange: e.target.value })}
-                    placeholder={buildDisplayRange(toNumberOrNull(row.min), toNumberOrNull(row.max), row.unit) ?? "Generated from min / max / unit"}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {error ? (
-            <p className="mt-2 flex items-center gap-2 text-xs text-danger">
-              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
-              {error}
-            </p>
-          ) : null}
-
-          <div className="mt-3 flex items-center justify-end gap-2 border-t border-line pt-3">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setBatch(null)}
-              disabled={loading}
-            >
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary btn-sm" disabled={loading}>
-              <Check className="h-3.5 w-3.5" aria-hidden />
-              {loading
-                ? "Saving…"
-                : `Save ${batch.rows.length} parameter${batch.rows.length === 1 ? "" : "s"}`}
-            </button>
-          </div>
-        </form>
-      ) : null}
-
-      {/* Editor — pre-filled from the selected test's saved ranges */}
-      {canManage && editor ? (
-        <form onSubmit={handleSubmit} className="border-b border-line bg-page/60 px-5 py-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-navy">
-                {editor.id
-                  ? "Edit saved range"
-                  : editor.isNewTest
-                    ? "New test & first range"
-                    : "Add range"}
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                {editor.id
-                  ? "Changes are saved to the library and used for future reports."
-                  : "Values are pre-filled from the library — change only what differs."}
-              </p>
-            </div>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setEditor(null)}
-            >
-              Close
-            </button>
-          </div>
-
-          <div className="mt-3 grid gap-3 md:grid-cols-12">
-            <div className="md:col-span-4">
-              <label htmlFor="range-test-name" className="field-label text-xs">
-                Test * {editor.isNewTest ? <span className="text-danger">(new)</span> : null}
-              </label>
-              <input
-                id="range-test-name"
-                list="library-test-options"
-                className="input w-full"
-                value={editor.testName}
-                onChange={(e) =>
-                  setEditor({ ...editor, testName: e.target.value, isNewTest: true })
-                }
-                placeholder="e.g. CBC / Haematology"
-                required
-              />
-            </div>
-
-            <div className="md:col-span-3">
-              <label htmlFor="range-category-input" className="field-label text-xs">
-                Category
-              </label>
-              <select
-                id="range-category-input"
-                className="input w-full"
-                value={editor.category}
-                onChange={(e) => setEditor({ ...editor, category: e.target.value })}
-              >
-                <option value="">Uncategorised</option>
-                {CATEGORY_OPTIONS.map((category) => (
-                  <option key={category} value={category}>
-                    {category}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="md:col-span-5">
-              <label htmlFor="range-parameter" className="field-label text-xs">
-                Parameter *
-              </label>
-              <input
-                id="range-parameter"
-                list="library-parameter-options"
-                className="input w-full"
-                value={editor.parameterName}
-                onChange={(e) => handleParameterChange(e.target.value)}
-                placeholder="e.g. Haemoglobin (Hb)"
-                required
-              />
-            </div>
-
-            <div className="md:col-span-3">
-              <label htmlFor="range-gender" className="field-label text-xs">
-                Gender *
-              </label>
-              <select
-                id="range-gender"
-                className="input w-full"
-                value={editor.gender}
-                onChange={(e) => setEditor({ ...editor, gender: e.target.value as Gender })}
-              >
-                <option value="Both">Both (Male &amp; Female)</option>
-                <option value="Male">Male</option>
-                <option value="Female">Female</option>
-              </select>
-            </div>
-
-            <div className="md:col-span-3">
-              <label htmlFor="range-age" className="field-label text-xs">
-                Age group *
-              </label>
-              <input
-                id="range-age"
-                list="library-age-options"
-                className="input w-full"
-                value={editor.ageGroup}
-                onChange={(e) => setEditor({ ...editor, ageGroup: e.target.value })}
-                placeholder="e.g. Adult"
-                required
-              />
-            </div>
-
-            <div className="md:col-span-2">
-              <label htmlFor="range-min" className="field-label text-xs">
-                Minimum
-              </label>
-              <input
-                id="range-min"
-                type="number"
-                step="any"
-                className="input w-full"
-                value={editor.min}
-                onChange={(e) =>
-                  setEditor({
-                    ...editor,
-                    min: e.target.value,
-                    displayRange: editor.displayTouched ? editor.displayRange : "",
-                  })
-                }
-                placeholder="e.g. 70"
-              />
-            </div>
-
-            <div className="md:col-span-2">
-              <label htmlFor="range-max" className="field-label text-xs">
-                Maximum
-              </label>
-              <input
-                id="range-max"
-                type="number"
-                step="any"
-                className="input w-full"
-                value={editor.max}
-                onChange={(e) =>
-                  setEditor({
-                    ...editor,
-                    max: e.target.value,
-                    displayRange: editor.displayTouched ? editor.displayRange : "",
-                  })
-                }
-                placeholder="e.g. 99"
-              />
-            </div>
-
-            <div className="md:col-span-2">
-              <label htmlFor="range-unit" className="field-label text-xs">
-                Unit *
-              </label>
-              <input
-                id="range-unit"
-                list="range-unit-options"
-                className="input w-full"
-                value={editor.unit}
-                onChange={(e) =>
-                  setEditor({
-                    ...editor,
-                    unit: e.target.value,
-                    displayRange: editor.displayTouched ? editor.displayRange : "",
-                  })
-                }
-                placeholder="mg/dL"
-                required
-              />
-            </div>
-
-            <div className="md:col-span-3">
-              <label htmlFor="range-price" className="field-label text-xs">
-                Test tariff (₹){" "}
-                {editor.isNewTest ? (
-                  <span className="text-danger">* required for a new test</span>
-                ) : (
-                  <span className="font-normal text-muted-foreground">
-                    — updates the catalogue price
-                  </span>
-                )}
-              </label>
-              <input
-                id="range-price"
-                type="number"
-                min="0"
-                step="0.01"
-                className="input w-full"
-                value={editorPriceValue}
-                onChange={(e) =>
-                  setEditor({ ...editor, price: e.target.value, priceTouched: true })
-                }
-                placeholder="e.g. 350"
-              />
-            </div>
-          </div>
-
-          <div className="mt-3 grid gap-3 md:grid-cols-12">
-            <div className="md:col-span-7">
-              <label htmlFor="range-display" className="field-label text-xs">
-                Display in report{" "}
-                {autoDisplay ? (
-                  <span className="font-normal text-muted-foreground">
-                    — auto: <span className="font-mono text-navy">{autoDisplay}</span>
-                  </span>
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-semibold text-navy">Edit parameter</p>
+                      <button
+                        type="button"
+                        className="rounded-md p-1 text-muted-foreground hover:bg-page"
+                        onClick={() => setEditor(null)}
+                        aria-label="Close"
+                      >
+                        <X className="h-4 w-4" aria-hidden />
+                      </button>
+                    </div>
+                    <div className="mt-2 grid gap-2 md:grid-cols-12">
+                      <div className="md:col-span-4">
+                        <label htmlFor="edit-name" className="text-[10px] text-muted-foreground">
+                          Parameter *
+                        </label>
+                        <input
+                          id="edit-name"
+                          className="input h-8 w-full text-xs"
+                          value={editor.parameterName}
+                          onChange={(e) => setEditor({ ...editor, parameterName: e.target.value })}
+                          required
+                        />
+                      </div>
+                      <div className="md:col-span-2">
+                        <label htmlFor="edit-unit" className="text-[10px] text-muted-foreground">
+                          Unit
+                        </label>
+                        <input
+                          id="edit-unit"
+                          className="input h-8 w-full text-xs"
+                          value={editor.unit}
+                          onChange={(e) => setEditor({ ...editor, unit: e.target.value })}
+                        />
+                      </div>
+                      <div className="md:col-span-1">
+                        <label htmlFor="edit-gender" className="text-[10px] text-muted-foreground">
+                          Gender
+                        </label>
+                        <select
+                          id="edit-gender"
+                          className="input h-8 w-full text-xs"
+                          value={editor.gender}
+                          onChange={(e) =>
+                            setEditor({ ...editor, gender: e.target.value as Gender })
+                          }
+                        >
+                          <option value="Both">Both</option>
+                          <option value="Male">Male</option>
+                          <option value="Female">Female</option>
+                        </select>
+                      </div>
+                      <div className="md:col-span-2">
+                        <label htmlFor="edit-age" className="text-[10px] text-muted-foreground">
+                          Age group
+                        </label>
+                        <input
+                          id="edit-age"
+                          list="lab-age-options"
+                          className="input h-8 w-full text-xs"
+                          value={editor.ageGroup}
+                          onChange={(e) => setEditor({ ...editor, ageGroup: e.target.value })}
+                        />
+                      </div>
+                      <div className="md:col-span-1">
+                        <label htmlFor="edit-min" className="text-[10px] text-muted-foreground">
+                          Min
+                        </label>
+                        <input
+                          id="edit-min"
+                          type="number"
+                          step="any"
+                          className="input h-8 w-full text-xs"
+                          value={editor.min}
+                          onChange={(e) => setEditor({ ...editor, min: e.target.value })}
+                          placeholder="—"
+                        />
+                      </div>
+                      <div className="md:col-span-1">
+                        <label htmlFor="edit-max" className="text-[10px] text-muted-foreground">
+                          Max
+                        </label>
+                        <input
+                          id="edit-max"
+                          type="number"
+                          step="any"
+                          className="input h-8 w-full text-xs"
+                          value={editor.max}
+                          onChange={(e) => setEditor({ ...editor, max: e.target.value })}
+                          placeholder="—"
+                        />
+                      </div>
+                      <div className="md:col-span-1">
+                        <span className="block text-[10px] text-transparent">.</span>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm w-full"
+                          onClick={() => handleDelete(editor.id)}
+                          disabled={loading}
+                          aria-label="Delete parameter"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                        </button>
+                      </div>
+                      <div className="md:col-span-6">
+                        <label htmlFor="edit-display" className="text-[10px] text-muted-foreground">
+                          Show on report (optional — leave blank to use min / max / unit)
+                        </label>
+                        <input
+                          id="edit-display"
+                          className="input h-8 w-full text-xs"
+                          value={editor.displayRange}
+                          onChange={(e) => setEditor({ ...editor, displayRange: e.target.value })}
+                          placeholder={
+                            buildDisplayRange(
+                              toNumberOrNull(editor.min),
+                              toNumberOrNull(editor.max),
+                              editor.unit,
+                            ) ?? "e.g. Negative"
+                          }
+                        />
+                      </div>
+                      <div className="md:col-span-6">
+                        <label htmlFor="edit-notes" className="text-[10px] text-muted-foreground">
+                          Note (optional)
+                        </label>
+                        <input
+                          id="edit-notes"
+                          className="input h-8 w-full text-xs"
+                          value={editor.notes}
+                          onChange={(e) => setEditor({ ...editor, notes: e.target.value })}
+                          placeholder="e.g. fasting sample"
+                        />
+                      </div>
+                    </div>
+                    <div className="mt-2 flex justify-end gap-2">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setEditor(null)}
+                      >
+                        Cancel
+                      </button>
+                      <button type="submit" className="btn btn-primary btn-sm" disabled={loading}>
+                        <Check className="h-3.5 w-3.5" aria-hidden />
+                        {loading ? "Saving…" : "Save changes"}
+                      </button>
+                    </div>
+                  </form>
                 ) : null}
-              </label>
-              <input
-                id="range-display"
-                className="input w-full"
-                value={editor.displayRange}
-                onChange={(e) =>
-                  setEditor({
-                    ...editor,
-                    displayRange: e.target.value,
-                    displayTouched: e.target.value.trim().length > 0,
-                  })
-                }
-                placeholder={autoDisplay ?? "Generated from min / max / unit"}
-              />
-            </div>
-            <div className="md:col-span-5">
-              <label htmlFor="range-notes" className="field-label text-xs">
-                Note (optional)
-              </label>
-              <input
-                id="range-notes"
-                className="input w-full"
-                value={editor.notes}
-                onChange={(e) => setEditor({ ...editor, notes: e.target.value })}
-                placeholder="e.g. Fasting sample, adult male"
-              />
-            </div>
-          </div>
 
-          {error ? (
-            <p className="mt-3 flex items-center gap-2 text-xs text-danger">
-              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
-              {error}
-            </p>
-          ) : null}
-
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-            <div className="flex flex-wrap gap-2">
-              <button type="submit" className="btn btn-primary btn-sm" disabled={loading}>
-                <Check className="h-3.5 w-3.5" aria-hidden />
-                {loading ? "Saving…" : editor.id ? "Save changes" : "Save to library"}
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={loading}
-                onClick={() => startAddForActiveTest()}
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden />
-                Add another range
-              </button>
-            </div>
-            {editor.id ? (
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setEditor({ ...editor, id: null })}
-                  title="Save these values as a new range"
-                >
-                  <Copy className="h-3.5 w-3.5" aria-hidden />
-                  Save as new
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-danger btn-sm"
-                  disabled={loading}
-                  onClick={() => handleDelete(editor.id!)}
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden />
-                  Delete
-                </button>
-              </div>
-            ) : null}
+                <div className="mt-3 overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Parameter</TableHead>
+                        <TableHead>Gender</TableHead>
+                        <TableHead>Age group</TableHead>
+                        <TableHead>Normal range</TableHead>
+                        <TableHead>Unit</TableHead>
+                        {canManage ? <TableHead className="text-right">Actions</TableHead> : null}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {testRanges.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={canManage ? 6 : 5} className="px-4 py-10 text-center">
+                            <FlaskConical
+                              className="mx-auto h-6 w-6 text-muted-foreground"
+                              aria-hidden
+                            />
+                            <p className="mt-2 text-sm font-medium text-navy">
+                              No parameters saved yet
+                            </p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {canManage
+                                ? "Use “Add parameters” to paste all of them in one go."
+                                : "An admin can add the parameters for this test."}
+                            </p>
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        testRanges.map((row) => {
+                          const mismatch = rangeDisplayMismatch(
+                            row.minValue,
+                            row.maxValue,
+                            row.displayRange,
+                          );
+                          return (
+                            <TableRow key={row.id} className="hover:bg-page/60">
+                              <TableCell className="font-medium text-navy">
+                                {row.parameterName}
+                                {row.notes ? (
+                                  <span className="block text-[10px] font-normal text-muted-foreground">
+                                    {row.notes}
+                                  </span>
+                                ) : null}
+                              </TableCell>
+                              <TableCell className="text-xs text-muted-foreground">
+                                {row.gender}
+                              </TableCell>
+                              <TableCell className="text-xs text-muted-foreground">
+                                {row.ageGroup}
+                              </TableCell>
+                              <TableCell>
+                                <span className="rounded border border-success/30 bg-success-bg px-2 py-0.5 font-mono text-xs text-success">
+                                  {rangeLabel(row)}
+                                </span>
+                                {mismatch ? (
+                                  <span
+                                    className="ml-1 inline-flex items-center gap-1 rounded border border-warning/40 bg-warning-bg px-1.5 py-0.5 text-[10px] font-semibold text-warning"
+                                    title="The display text does not match the minimum / maximum. Please review — nothing was changed."
+                                  >
+                                    <AlertTriangle className="h-3 w-3" aria-hidden />
+                                    Review
+                                  </span>
+                                ) : null}
+                              </TableCell>
+                              <TableCell className="font-mono text-xs text-muted-foreground">
+                                {row.unit || "—"}
+                              </TableCell>
+                              {canManage ? (
+                                <TableCell className="text-right">
+                                  {deleteConfirmId === row.id ? (
+                                    <div className="flex items-center justify-end gap-1">
+                                      <button
+                                        type="button"
+                                        className="btn btn-sm bg-danger text-white"
+                                        disabled={loading}
+                                        onClick={() => handleDelete(row.id)}
+                                      >
+                                        Confirm delete
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn btn-secondary btn-sm"
+                                        onClick={() => setDeleteConfirmId(null)}
+                                      >
+                                        Cancel
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center justify-end gap-1">
+                                      <button
+                                        type="button"
+                                        className="rounded-md p-1.5 text-muted-foreground hover:bg-page hover:text-navy"
+                                        onClick={() => startEdit(row)}
+                                        title="Edit this parameter"
+                                      >
+                                        <Pencil className="h-3.5 w-3.5" aria-hidden />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="rounded-md p-1.5 text-muted-foreground hover:bg-danger-bg hover:text-danger"
+                                        onClick={() => setDeleteConfirmId(row.id)}
+                                        title="Delete this parameter"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                                      </button>
+                                    </div>
+                                  )}
+                                </TableCell>
+                              ) : null}
+                            </TableRow>
+                          );
+                        })
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
+            ) : (
+              <p className="py-10 text-center text-sm text-muted-foreground">
+                {canManage
+                  ? "No lab test yet — use “New test” to add one with all its parameters."
+                  : "No lab tests configured."}
+              </p>
+            )}
           </div>
-        </form>
+        </div>
       ) : null}
 
-      {/* Datalists shared by the single and batch editors */}
-      <datalist id="library-test-options">
+      <datalist id="lab-test-options">
         {tests.map((test) => (
           <option key={test.name} value={test.name} />
         ))}
       </datalist>
-      <datalist id="library-parameter-options">
-        {libraryParameterNames.map((parameter) => (
-          <option key={parameter} value={parameter} />
-        ))}
-      </datalist>
-      <datalist id="library-age-options">
+      <datalist id="lab-age-options">
         {AGE_GROUPS.map((ageGroup) => (
           <option key={ageGroup} value={ageGroup} />
         ))}
       </datalist>
-      <datalist id="range-unit-options">
-        {COMMON_UNITS.map((unit) => (
-          <option key={unit} value={unit} />
-        ))}
-      </datalist>
-
-      {/* Saved ranges for the selected test */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
-        <div>
-          <h3 className="text-sm font-semibold text-navy">
-            {activeTest ? activeTest.name : "Reference ranges"}
-          </h3>
-          <p className="text-xs text-muted-foreground">
-            {activeTest?.category ? `${activeTest.category} · ` : ""}
-            {testRanges.length} saved interval{testRanges.length === 1 ? "" : "s"}
-            {activeTest ? (() => {
-              const price = priceForTest(activeTest.name);
-              return price == null
-                ? " · no catalogue tariff linked"
-                : ` · tariff ₹${price.toFixed(2)}`;
-            })() : null}
-          </p>
-        </div>
-        {canManage && activeTest ? (
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => startAddForActiveTest()}
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden />
-            Add range for this test
-          </button>
-        ) : null}
-      </div>
-
-      <div className="overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Parameter</TableHead>
-              <TableHead>Gender</TableHead>
-              <TableHead>Age group</TableHead>
-              <TableHead className="text-right">Min</TableHead>
-              <TableHead className="text-right">Max</TableHead>
-              <TableHead>Unit</TableHead>
-              <TableHead>Display</TableHead>
-              {canManage ? <TableHead className="text-right">Actions</TableHead> : null}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {testRanges.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={canManage ? 8 : 7} className="px-4 py-12 text-center">
-                  <FlaskConical className="mx-auto h-6 w-6 text-muted-foreground" aria-hidden />
-                  <p className="mt-2 text-sm font-medium text-navy">
-                    No reference ranges saved for {activeTest?.name ?? "this test"}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {canManage
-                      ? "Add the first interval — the form above is pre-filled for this test, or add several parameters in one save."
-                      : "An admin or the lab in-charge can add intervals for this test."}
-                  </p>
-                </TableCell>
-              </TableRow>
-            ) : (
-              testRanges.map((row) => {
-                const mismatch = rangeDisplayMismatch(
-                  row.minValue,
-                  row.maxValue,
-                  row.displayRange,
-                );
-                return (
-                  <TableRow key={row.id} className="hover:bg-page/60">
-                    <TableCell className="font-medium text-navy">
-                      {row.parameterName}
-                      {row.notes ? (
-                        <span className="block text-[10px] font-normal text-muted-foreground">
-                          {row.notes}
-                        </span>
-                      ) : null}
-                    </TableCell>
-                    <TableCell>
-                      <span
-                        className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                          row.gender === "Male"
-                            ? "border-medical/30 bg-info-bg text-medical"
-                            : row.gender === "Female"
-                              ? "border-pink-200 bg-pink-50 text-pink-700"
-                              : "border-line bg-muted text-muted-foreground"
-                        }`}
-                      >
-                        {row.gender}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-xs text-navy">{row.ageGroup}</TableCell>
-                    <TableCell className="text-right font-mono text-xs text-navy">
-                      {row.minValue ?? "—"}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs text-navy">
-                      {row.maxValue ?? "—"}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground">
-                      {row.unit}
-                    </TableCell>
-                    <TableCell>
-                      <span className="rounded border border-success/30 bg-success-bg px-2 py-0.5 font-mono text-xs text-success">
-                        {row.displayRange ??
-                          buildDisplayRange(row.minValue, row.maxValue, row.unit) ??
-                          "—"}
-                      </span>
-                      {mismatch ? (
-                        <span
-                          className="ml-1 inline-flex items-center gap-1 rounded border border-warning/40 bg-warning-bg px-1.5 py-0.5 text-[10px] font-semibold text-warning"
-                          title="The display text does not match the configured minimum and maximum. Please review this record — nothing was changed automatically."
-                        >
-                          <AlertTriangle className="h-3 w-3" aria-hidden />
-                          Review
-                        </span>
-                      ) : null}
-                    </TableCell>
-                    {canManage ? (
-                      <TableCell className="text-right">
-                        {deleteConfirmId === row.id ? (
-                          <div className="flex items-center justify-end gap-1">
-                            <button
-                              type="button"
-                              className="btn btn-sm bg-danger text-white"
-                              disabled={loading}
-                              onClick={() => handleDelete(row.id)}
-                            >
-                              Confirm
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => setDeleteConfirmId(null)}
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex items-center justify-end gap-1">
-                            <button
-                              type="button"
-                              className="rounded-md p-1.5 text-muted-foreground hover:bg-page hover:text-navy"
-                              onClick={() => {
-                                setBatch(null);
-                                setEditor(editorFromRange(row));
-                                setSelectedTest(row.testName);
-                              }}
-                              title="Edit this saved range"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              className="rounded-md p-1.5 text-muted-foreground hover:bg-page hover:text-navy"
-                              onClick={() => {
-                                setBatch(null);
-                                setEditor(editorFromRange(row, { asCopy: true }));
-                                setSelectedTest(row.testName);
-                              }}
-                              title="Duplicate for another gender or age group"
-                            >
-                              <Copy className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              className="rounded-md p-1.5 text-muted-foreground hover:bg-danger-bg hover:text-danger"
-                              onClick={() => setDeleteConfirmId(row.id)}
-                              title="Delete this range"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </TableCell>
-                    ) : null}
-                  </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
-      </div>
     </section>
   );
 }

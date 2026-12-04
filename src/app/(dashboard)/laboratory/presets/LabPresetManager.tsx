@@ -310,7 +310,7 @@ export default function LabPresetManager({
     <section className="space-y-4">
       <div className="card flex flex-wrap items-center justify-between gap-3 px-5 py-4">
         <div>
-          <h2 className="card-title">Lab Report Presets</h2>
+          <h2 className="card-title">Lab Result Templates</h2>
           <p className="card-subtitle">
             Reusable report templates with units and age/gender reference ranges. Edit any range at
             any time — issued reports keep their own snapshot.
