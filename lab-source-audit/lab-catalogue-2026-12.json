@@ -297,5 +297,193 @@
         { "name": "Yeast Cells", "unit": "/HPF", "ranges": [] }
       ]
     }
+  ],
+  "templates": [
+    {
+      "name": "CBC / Haematology",
+      "category": "Haematology",
+      "description": "Complete blood count with differential count and platelet indices, exactly as printed on the AHLAIN general pathology report (bill 2609116, 27/09/2026).",
+      "source": "Report screens: HAEMATOLOGY / CBC page 1 and page 2",
+      "parameters": [
+        {
+          "section": "",
+          "name": "Haemoglobin",
+          "unit": "g/dL",
+          "dataType": "NUMERIC",
+          "ranges": [
+            { "gender": "Male", "minValue": 13.5, "maxValue": 18, "displayRange": "Male (13.5 - 18) g/dL" },
+            { "gender": "Female", "minValue": 12, "maxValue": 15, "displayRange": "Female (12 - 15) g/dL" }
+          ]
+        },
+        {
+          "section": "",
+          "name": "Total W.B.C Count",
+          "unit": "/cumm",
+          "dataType": "NUMERIC",
+          "ranges": [
+            { "gender": "Both", "minValue": 4000, "maxValue": 11000, "displayRange": "4,000 - 11,000 /cumm" }
+          ]
+        },
+        {
+          "section": "Differential Count",
+          "name": "Neutrophils",
+          "unit": "%",
+          "dataType": "NUMERIC",
+          "ranges": [{ "gender": "Both", "minValue": 40, "maxValue": 70, "displayRange": "40 - 70 %" }]
+        },
+        {
+          "section": "Differential Count",
+          "name": "Lymphocytes",
+          "unit": "%",
+          "dataType": "NUMERIC",
+          "ranges": [{ "gender": "Both", "minValue": 20, "maxValue": 50, "displayRange": "20 - 50 %" }]
+        },
+        {
+          "section": "Differential Count",
+          "name": "Eosinophils",
+          "unit": "%",
+          "dataType": "NUMERIC",
+          "ranges": [{ "gender": "Both", "minValue": 0, "maxValue": 5, "displayRange": "0 - 5 %" }]
+        },
+        {
+          "section": "Differential Count",
+          "name": "Monocytes",
+          "unit": "%",
+          "dataType": "NUMERIC",
+          "ranges": [{ "gender": "Both", "minValue": 0, "maxValue": 2, "displayRange": "0 - 2 %" }]
+        },
+        {
+          "section": "Differential Count",
+          "name": "Basophils",
+          "unit": "%",
+          "dataType": "NUMERIC",
+          "ranges": [{ "gender": "Both", "minValue": 0, "maxValue": 1, "displayRange": "0 - 1 %" }]
+        },
+        {
+          "section": "",
+          "name": "Total R.B.C Count",
+          "unit": "Million/cu.mm",
+          "dataType": "NUMERIC",
+          "ranges": [
+            { "gender": "Male", "minValue": 4.5, "maxValue": 6, "displayRange": "Male (4.5 - 6) Million/cu.mm" },
+            { "gender": "Female", "minValue": 4, "maxValue": 5.5, "displayRange": "Female (4 - 5.5) Million/cu.mm" }
+          ]
+        },
+        {
+          "section": "",
+          "name": "PCV",
+          "unit": "Volume%",
+          "dataType": "NUMERIC",
+          "ranges": [
+            { "gender": "Male", "minValue": 40, "maxValue": 54, "displayRange": "Male (40 - 54) Volume%" },
+            { "gender": "Female", "minValue": 36, "maxValue": 47, "displayRange": "Female (36 - 47) Volume%" }
+          ]
+        },
+        {
+          "section": "",
+          "name": "MCV",
+          "unit": "fl",
+          "dataType": "NUMERIC",
+          "ranges": [{ "gender": "Both", "minValue": 80, "maxValue": 100, "displayRange": "80 - 100 fl" }]
+        },
+        {
+          "section": "",
+          "name": "MCH",
+          "unit": "pg",
+          "dataType": "NUMERIC",
+          "ranges": [{ "gender": "Both", "minValue": 27, "maxValue": 32, "displayRange": "27 - 32 pg" }]
+        },
+        {
+          "section": "",
+          "name": "MCHC",
+          "unit": "g/dL",
+          "dataType": "NUMERIC",
+          "ranges": [{ "gender": "Both", "minValue": 30, "maxValue": 36, "displayRange": "30 - 36 g/dL" }]
+        },
+        {
+          "section": "",
+          "name": "RDW-CV",
+          "unit": "%",
+          "dataType": "NUMERIC",
+          "ranges": [{ "gender": "Both", "minValue": 11, "maxValue": 16, "displayRange": "11 - 16 %" }]
+        },
+        {
+          "section": "",
+          "name": "RDW-SD",
+          "unit": "fl",
+          "dataType": "NUMERIC",
+          "ranges": [{ "gender": "Both", "minValue": 35, "maxValue": 56, "displayRange": "35 - 56 fl" }]
+        },
+        {
+          "section": "",
+          "name": "Platelet Count",
+          "unit": "Cells/cumm",
+          "dataType": "NUMERIC",
+          "ranges": [{ "gender": "Both", "minValue": 150000, "maxValue": 450000, "displayRange": "1.5 - 4.5 Lakhs/cu mm" }]
+        },
+        {
+          "section": "",
+          "name": "MPV",
+          "unit": "fl",
+          "dataType": "NUMERIC",
+          "ranges": [{ "gender": "Both", "minValue": 6.5, "maxValue": 11, "displayRange": "6.5 - 11 fl" }]
+        },
+        {
+          "section": "",
+          "name": "PCT",
+          "unit": "%",
+          "dataType": "NUMERIC",
+          "ranges": [{ "gender": "Both", "minValue": 0.108, "maxValue": 0.282, "displayRange": "0.108 - 0.282 %" }]
+        },
+        {
+          "section": "",
+          "name": "PDW",
+          "unit": "fl",
+          "dataType": "NUMERIC",
+          "ranges": [{ "gender": "Both", "minValue": 10, "maxValue": 18, "displayRange": "10 - 18 fl" }]
+        },
+        {
+          "section": "",
+          "name": "LPCR",
+          "unit": "%",
+          "dataType": "NUMERIC",
+          "ranges": [{ "gender": "Both", "minValue": 13, "maxValue": 43, "displayRange": "13 - 43 %" }]
+        },
+        {
+          "section": "",
+          "name": "E.S.R",
+          "unit": "mm/hour",
+          "dataType": "NUMERIC",
+          "ranges": [{ "gender": "Both", "minValue": null, "maxValue": 20, "displayRange": "< 20 mm/hour" }]
+        }
+      ]
+    },
+    {
+      "name": "Urine Analysis",
+      "category": "Other",
+      "description": "Urine routine analysis with microscopy, exactly as printed on the AHLAIN general pathology report (bill 2609116, 27/09/2026).",
+      "source": "Report screen: URINE ANALYSIS page 3",
+      "parameters": [
+        { "section": "", "name": "Colour", "unit": "", "dataType": "TEXT", "ranges": [] },
+        { "section": "", "name": "Appearance", "unit": "", "dataType": "TEXT", "ranges": [] },
+        { "section": "", "name": "Ph", "unit": "", "dataType": "NUMERIC", "ranges": [] },
+        { "section": "", "name": "Specific Gravity", "unit": "", "dataType": "NUMERIC", "ranges": [] },
+        { "section": "", "name": "Albumin", "unit": "", "dataType": "TEXT", "ranges": [] },
+        { "section": "", "name": "Urine Sugar", "unit": "", "dataType": "TEXT", "ranges": [] },
+        { "section": "", "name": "Acetone", "unit": "", "dataType": "TEXT", "ranges": [] },
+        { "section": "", "name": "Bile Salts", "unit": "", "dataType": "TEXT", "ranges": [] },
+        { "section": "", "name": "Bile Pigment", "unit": "", "dataType": "TEXT", "ranges": [] },
+        { "section": "", "name": "Urobilinogen", "unit": "", "dataType": "TEXT", "ranges": [] },
+        { "section": "", "name": "Bence Jones Protein", "unit": "", "dataType": "TEXT", "ranges": [] },
+        { "section": "", "name": "Ketone Bodies", "unit": "", "dataType": "TEXT", "ranges": [] },
+        { "section": "Microscopy", "name": "W.B.C ( Pus cells )", "unit": "/HPF", "dataType": "TEXT", "ranges": [] },
+        { "section": "Microscopy", "name": "R.B.C", "unit": "/HPF", "dataType": "TEXT", "ranges": [] },
+        { "section": "Microscopy", "name": "Epithelial Cells", "unit": "/HPF", "dataType": "TEXT", "ranges": [] },
+        { "section": "Microscopy", "name": "Casts", "unit": "/HPF", "dataType": "TEXT", "ranges": [] },
+        { "section": "Microscopy", "name": "Crystals", "unit": "/HPF", "dataType": "TEXT", "ranges": [] },
+        { "section": "Microscopy", "name": "Bacteria", "unit": "/HPF", "dataType": "TEXT", "ranges": [] },
+        { "section": "Microscopy", "name": "Yeast Cells", "unit": "/HPF", "dataType": "TEXT", "ranges": [] }
+      ]
+    }
   ]
 }
